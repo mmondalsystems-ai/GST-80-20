@@ -1,0 +1,12 @@
+{
+  "companies": [
+    {
+      "name": "EXAMPLE COMPANY PRIVATE LIMITED",
+      "projects": ["Example Project A", "Example Project B"]
+    },
+    {
+      "name": "ANOTHER COMPANY PRIVATE LIMITED",
+      "projects": []
+    }
+  ]
+}

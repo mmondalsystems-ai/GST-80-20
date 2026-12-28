@@ -1,24 +1,27 @@
-<div class="workspace-nav">
+<div class="subnav">
   <div class="inner">
-    <nav class="workflow-nav" aria-label="GST 80:20 workflow">
+    <nav class="workspace-nav" aria-label="GST 80:20 workflow">
       <a href="/gst8020" {% if nav == 'overview' %}class="on" aria-current="page"{% endif %}>
         <span>Dashboard</span>
       </a>
       {% if user.can_edit %}<a href="/gst8020/new" {% if nav == 'new' %}class="on" aria-current="page"{% endif %}>
         <span>New calculation</span>
       </a>{% endif %}
-      <a href="/gst8020/rectifications" {% if nav == 'rect' %}class="on" aria-current="page"{% endif %}>
-        <span>Review queue</span>
+      <a href="/gst8020/rectifications" {% if nav in ('rect','review') %}class="on" aria-current="page"{% endif %}>
+        <span>Review</span>
       </a>
       <a href="/gst8020/year" {% if nav in ('year', 'period') %}class="on" aria-current="page"{% endif %}>
         <span>Reports</span>
       </a>
       <a href="/gst8020/ai" {% if nav == 'ai' %}class="on" aria-current="page"{% endif %}>
-        <span>AI Workspace</span>
+        <span>Intelligent Insights</span>
+      </a>
+      <a href="/gst8020/drive" {% if nav == 'drive' %}class="on" aria-current="page"{% endif %}>
+        <span>Invoices</span>
       </a>
     </nav>
     <details class="tools-menu">
-      <summary {% if nav in ('creditors','masters','audit','overrides') %}class="on"{% endif %}>Data &amp; settings <span aria-hidden="true">⌄</span></summary>
+      <summary {% if nav in ('creditors','masters','audit','overrides') %}class="on"{% endif %}>Data &amp; settings</summary>
       <div class="tools-popover">
         <div class="menu-group"><span>Reporting</span>
           <a href="/gst8020/year">Year to date</a>
@@ -30,6 +33,8 @@
         </div>
         <div class="menu-group"><span>Control</span>
           <a href="/admin/audit">Audit trail</a>
+          {% if user.is_admin %}<a href="/admin/google-drive">Google Drive controls</a>{% endif %}
+          {% if user.is_admin %}<a href="/gst8020/ai/controls">Intelligent Insights controls</a>{% endif %}
         </div>
       </div>
     </details>

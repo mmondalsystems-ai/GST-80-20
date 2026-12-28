@@ -1,5 +1,11 @@
 # GST 80:20 Finance Operations Portal
 
+## Local calculation and Drive configuration
+
+Copy `calculation-config.example.json` to `calculation-config.json` in the application data directory and enter company names and their optional project lists. The calculation form offers these as editable suggestions. An empty project list defaults to **All projects**, meaning all projects in the selected company's uploaded Day Book are calculated together. The assessment year, calculation name and three monthly workbooks are entered each run. Existing workbook validation and calculation rules still apply. The local configuration is ignored by Git; make a separate copy for each installation. For hosted systems set `GST8020_SCOPE_CONFIG` to the absolute path of a persistent JSON file, or place the file in `GST8020_DATA_DIR`.
+
+For a fresh local installation, run `SETUP_GOOGLE_DRIVE.bat` after creating the client-owned Google OAuth web client and enabling the Drive API. The script prompts for the client ID, secret, callback and invoice folder ID, and writes them to the local `.env`. It will not replace existing Drive settings or connections. Restart the portal, then an administrator enables each user's Drive search and each user connects their own Google account. The Google Cloud consent screen and Google permissions cannot be enabled automatically by this script. See the downloadable Google Drive setup guide in **Invoices**. The `.env` contains a secret and must remain private.
+
 A web application for the Accounts & Finance department. The portal home page is a
 catalogue of solutions; the first live module is the
 **GST 80:20 Input Credit** calculation. Its calculation engine is a web-safe port of
@@ -96,7 +102,9 @@ from the repository archive. It installs a selected repository ZIP into the
 local `%LOCALAPPDATA%\GST-80-20` folder, prepares the PC and starts the portal.
 No licence file or activation step is required.
 
-New installations start with `admin@oswalgroup.net` / `admin123456789`.
+Local/offline installations start with `admin@oswalgroup.net` / `admin123456789`.
+For Render, set a strong temporary `BOOTSTRAP_ADMIN_PASSWORD` secret before the
+first deployment and change it immediately after signing in.
 This is a shared temporary password: change it immediately after signing in.
 Upgrading does not reset an existing user's password. Each calculation save
 creates a separate database backup; monitor disk/Drive space and archive old
@@ -132,7 +140,8 @@ still movable.
 
 ### Every month
 
-1. **New calculation** — download the three input templates on that page, then
+1. **New calculation** — define the required hierarchy **Assessment Year → Company →
+   Project → Calculation**, download the three input templates on that page, then
    upload matching Day Book, Search Voucher and Creditors exports. The first
    worksheet contains the exact expected Tally headers; the second explains
    the fields. Uploading a blank template is rejected.
@@ -149,9 +158,10 @@ backup, and is audited before the month can be run again.
 Existing frozen snapshots are not rewritten when the calculation engine changes;
 their exported "Masters Used" tab shows the settings originally saved with them.
 
-Re-running a draft month does not overwrite anything: use a unique label, the
+Re-running a draft month for the same company and project does not overwrite anything: use a unique label, the
 earlier run is kept and marked superseded, and decisions already made are carried
-forward to the new run. A blank label receives a unique timestamp automatically.
+forward to the new run. The browser requires a calculation name; the backend retains
+a timestamp fallback for older deployment clients.
 
 ### The rules
 
@@ -176,39 +186,42 @@ a corresponding regression-test update.
 | Overview / Year to date | The financial-year position per project. A single month is an indicator; this is the test |
 | Selected period | Inclusive start/end-month consolidation within one financial year, frozen-only by default, with a complete row-level export |
 | Run detail | One month, with the summary pivot and where to look next |
-| 80-20 table | Every reportable line, filterable, exactly as the original spreadsheet |
-| Rectification queue | Assign, decide and record. A GSTIN entered here updates the follow-up master; it must also be present in the next uploaded Creditors export to affect a calculation. |
+| Guided review table | Every calculated line, review marker, decision form and user-scoped Drive invoice link in one workflow |
+| Rectification queue | Cross-run work queue for assigning and tracking unresolved items. A GSTIN entered here updates the follow-up master; it must also be present in the next uploaded Creditors export to affect a calculation. |
 | Unregistered suppliers | Ranked by spend, spelling variants grouped, so it is clear which few relationships would move the percentage |
 | Exceptions | Credit-side reallocation JVs, invalid GSTINs, parties that resolved to a round-off or bank ledger |
 | Creditors & GSTIN | The master, plus a fill-in sheet to hand out and import back |
 | Archived ledger corrections | Historical settings remain visible for audit but can no longer change new calculations. Correct the source exports or approve a revised Python file. |
 | Masters | The Python keyword list is locked. Fixed/Parent Group selections, allowed creditor groups and company GST state are versioned with each run; dashboard-only thresholds are separate. |
 | Audit trail | Who changed what, permanently |
-| AI Workspace | Optional Anthropic explanations, risk summaries, rectification grouping, result Q&A, creditor proposals, narratives and usage FinOps. Disabled by default and isolated from the calculation engine. |
+| Intelligent Insights | Optional conversation and executive digest over stored results through OpenRouter or the direct Anthropic API. Disabled by default and isolated from the calculation engine. |
 
-### Optional Anthropic AI Workspace
+### Optional dual-provider Intelligent Insights
 
-The core portal does not require an API key or internet. To make AI available on
-an installed machine, add `ANTHROPIC_API_KEY=...` to that installation's `.env`,
-restart the portal, then open **AI Workspace** as an Administrator. Turn on the
-master switch and only the individual capabilities the client has approved.
+The core portal does not require an API key or internet. Administrators can save
+an OpenRouter key, a direct Anthropic Console API key, or both from **Intelligent
+Insights controls**. Each route has its own model setting and connection test;
+only the selected active route receives a user-initiated request. Environment
+variables `OPENROUTER_API_KEY` and `ANTHROPIC_API_KEY` remain available for
+deployment-managed secrets.
+Stored executive digests can be downloaded as branded, paginated PDF reports.
 
 No data is sent merely by enabling a checkbox or opening the page. A bounded,
-read-only result snapshot is sent only when a signed-in user presses an AI action.
+read-only result snapshot is sent only when a signed-in user asks a question or
+generates an executive digest.
 The approved Python result remains authoritative: the integration cannot execute
 SQL, change a classification, update a frozen month or automatically write an AI
-suggestion into the creditor master. Suggestions have an explicit human
-approve/reject record and verified changes are made separately on Creditors & GSTIN.
+suggestion into the creditor master. Verified changes are made separately through
+the normal review and master-data workflow.
 
 The same page contains the FinOps view: requests, input/output/cache tokens,
 latency, errors, request IDs and estimated USD cost. Because model prices change,
 an Administrator enters the current per-million input and output rates. A monthly
 cost guardrail can stop further requests; zero means no application-level cap.
-The Anthropic Console's own workspace/spend limits should remain the primary
-billing control.
+The selected provider's own key and workspace limits should remain the primary billing control.
 
-An Administrator can also paste or rotate the Anthropic key directly in AI
-Workspace. The field is write-only: after saving, the UI shows only an SHA-256
+An Administrator can paste or rotate either provider key directly in the controls.
+The field is write-only: after saving, the UI shows only an SHA-256
 fingerprint. The encrypted value is stored in the application database and the
 encryption key is derived from `SECRET_KEY`. Keep `SECRET_KEY` stable and secret;
 changing it makes previously stored integration keys unreadable. Key replacement
@@ -221,7 +234,7 @@ FastAPI web service, Render Postgres, a persistent file disk, HTTPS-only session
 cookies and a database-aware `/readyz` health check. In Render, create a Blueprint
 from this repository and provide `BOOTSTRAP_ADMIN_PASSWORD` when prompted.
 
-Postgres holds application records and the encrypted UI-managed Anthropic key.
+Postgres holds application records and the encrypted UI-managed provider keys.
 The persistent disk holds the installation identity, archived
 uploads, Excel reports and database dumps across redeployments. Do not remove the
 disk or change its mount path after deployment. Keep one web instance because a
@@ -231,6 +244,28 @@ makes concurrent browser use safe within that instance.
 See [RENDER_DEPLOYMENT.md](RENDER_DEPLOYMENT.md) before applying the Blueprint to
 an existing service. In particular, moving an existing SQLite deployment to
 Postgres requires an explicit data migration; it is not performed automatically.
+
+### Company calculations and invoice links
+
+Every calculation is saved against an Assessment Year, selected company and selected
+project. The three uploaded files are filtered to that company and, unless the user
+explicitly selects **All projects**, the Day Book is filtered to the chosen Cost Centre
+before the approved 80:20 rules run. Independent company/project results can therefore
+exist for the same month. Portfolio, selected-period and year-to-date views retain the
+scope hierarchy and show consolidated KPIs.
+
+The optional **Invoices** workspace searches a configured Google Drive folder
+hierarchy for filenames containing each calculated `Bill_No`. It retains every
+match, including duplicates, and lets a user hide an unwanted portal link without
+changing the source file. Access is never provided by a shared personal account:
+each portal user authorises Google separately and sees only files permitted to
+that Google identity. Configuration and Render steps are in
+[RENDER_DEPLOYMENT.md](RENDER_DEPLOYMENT.md).
+
+Cash parties are excluded from invoice-search expectations and the invoice-coverage
+denominator. If automatic search does not find a non-cash invoice, an editor can save
+a reviewed Google Drive or Google Docs link manually against the Bill No. The manual
+link is persisted and audited in the portal; Drive remains read-only.
 
 ---
 

@@ -1,5 +1,6 @@
 .env
 .env.backup
+calculation-config.json
 var/
 wheelhouse/
 __pycache__/
@@ -8,6 +9,8 @@ __pycache__/
 .venv-previous-*/
 .deps/
 .tmp/
+/tmp/
+/output/
 .reset-archive/
 # Client-provided source files and calculated workbooks are local-only.
 demo-inputs/
@@ -30,7 +33,7 @@ test-inputs/August-2026-New-Creditor-Format/
 *.sqlite
 *.sqlite3
 *.log
-# Offline licence issuer material must never travel with the client package.
+# Obsolete legacy licence artefacts are never part of this licence-free application.
 issuer-private*.pem
 license.json
 license-state.json
@@ -38,3 +41,7 @@ installation-id
 # The signing utility is maintained only in the separate issuer-controlled folder.
 /issue_license.py
 /distribution/windows/qa/
+.neon
+
+.vercel
+.env*

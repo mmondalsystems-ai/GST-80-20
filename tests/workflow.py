@@ -4,7 +4,9 @@ B = "http://127.0.0.1:8080"
 out = []
 
 def login(pg, email, pw):
-    pg.goto(B + "/logout")
+    pg.goto(B + "/")
+    if "/login" not in pg.url:
+        pg.click('form[action="/logout"] button[type=submit]')
     pg.goto(B + "/login")
     pg.fill('input[name=email]', email); pg.fill('input[name=password]', pw)
     pg.click('button[type=submit]'); pg.wait_for_load_state("domcontentloaded")

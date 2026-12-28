@@ -4,8 +4,7 @@
 {% block content %}
 <div class="page-head"><div>
   <h1>Archived ledger corrections</h1>
-  <p class="sub">These historical settings are retained for audit only. They no longer affect
-    new runs. The supplied 80-20.py controls party resolution.</p></div></div>
+  <p class="sub">Historical settings are retained for audit and do not affect new calculations.</p></div></div>
 
 <div class="card scroll">
 {% if items %}
@@ -17,7 +16,7 @@
       <td>{% if o.party_kind == 'Settlement' %}<span class="pill p-mute">Settlement</span>
           {% else %}<span class="pill p-accent">Vendor</span>{% endif %}</td>
       <td class="note">{{ o.note }}</td>
-      <td class="note">{{ o.updated_at | stamp }}{% if o.updated_by %} · {{ o.updated_by.name }}{% endif %}</td>
+      <td class="note">{{ o.updated_at | stamp }}{% if o.updated_by %}, {{ o.updated_by.name }}{% endif %}</td>
     </tr>{% endfor %}</tbody>
 </table>
 {% else %}<div class="empty">No corrections yet.</div>{% endif %}

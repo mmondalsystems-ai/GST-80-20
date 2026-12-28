@@ -49,7 +49,7 @@ Then:
 
 1. Open the address it printed.
 2. Sign in with the email and password shown.
-3. Change that password under **Administration → Users** — the banner on the home page says so
+3. Change that password from the account menu under **Change password** — the banner on the home page links there
    until you do, and doing it deletes the copy the installer left on the server.
 4. **GST 80:20 → New calculation**, and upload the month's three Tally exports.
    Download the corresponding input templates from that page first if the

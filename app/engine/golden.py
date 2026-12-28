@@ -178,8 +178,9 @@ def calculate(daybook, voucher, creditors, cfg=None):
                               x.get("Particulars")))
             and RCM_MARKER not in str(x.get("Particulars") or "").upper() for x in lines)
 
-    mixed_registration_export = any("State_Code" in row or "Company_Name" in row
-                                    for row in creditors)
+    mixed_registration_export = any(
+        "State_Code" in row or ("Company_Name" in row and not row.get("_Company_From_Banner"))
+        for row in creditors)
     creditor_records, creditor_display, names_with_gstin = defaultdict(list), {}, []
     for row in creditors:
         # Preserve exact legacy-file behaviour. Group filtering is required for

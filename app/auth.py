@@ -25,6 +25,13 @@ def csrf_token(request: Request) -> str:
     return token
 
 
+def safe_internal_path(value: str | None, fallback: str = "/") -> str:
+    """Accept only root-relative application paths for post-action redirects."""
+    path = str(value or "").strip()
+    return (path if path.startswith("/") and not path.startswith("//")
+            and "\\" not in path and "://" not in path else fallback)
+
+
 def require_csrf(request: Request, csrf_token_value: str = Form("")) -> None:
     expected = request.session.get("csrf_token", "")
     if not expected or not hmac.compare_digest(expected, csrf_token_value):

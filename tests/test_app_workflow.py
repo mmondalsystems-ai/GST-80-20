@@ -66,7 +66,8 @@ def main():
                                                     "csrf_token_value": csrf},
                                files=upload_payload(), follow_redirects=False)
         assert response.status_code == 303, response.text[:1000]
-        run_id = int(response.headers["location"].rstrip("/").split("/")[-1])
+        assert response.headers["location"].endswith("/review")
+        run_id = int(response.headers["location"].rstrip("/").split("/")[-2])
         backups = list(BACKUP_DIR.glob("gst8020-*.sqlite3"))
         assert len(backups) == 1
         automatic_exports = list(BACKUP_DIR.glob("80-20_*.xlsx"))
@@ -79,6 +80,7 @@ def main():
             assert backup_db.execute("SELECT count(*) FROM run_rows").fetchone()[0] == 1232
         with SessionLocal() as db:
             assert db.get(Run, run_id).label == "July 2026 golden run"
+            assert db.get(Run, run_id).company_name == "OSWAL RESIDENTIAL BUILDINGS PVT LTD"
             assert db.scalar(select(func.count(RunRow.id)).where(RunRow.run_id == run_id)) == 1232
             assert db.scalar(select(func.count(Rectification.id)).where(Rectification.run_id == run_id)) == 20
             assert db.scalar(select(func.count(RunRow.id)).where(
@@ -87,6 +89,11 @@ def main():
                 RunRow.run_id == run_id, RunRow.flags.like("%gstin_bad_checksum%"))) == 3
             review_id = db.scalar(select(Rectification.id).where(Rectification.run_id == run_id))
             creditor_count = db.scalar(select(func.count(Creditor.id)))
+
+        review_page = client.get(f"/gst8020/runs/{run_id}/review")
+        assert review_page.status_code == 200
+        assert "Review calculation" in review_page.text
+        assert "Open report" in review_page.text and "Needs review" in review_page.text
 
         exceptions = client.get(f"/gst8020/runs/{run_id}/exceptions")
         assert exceptions.status_code == 200

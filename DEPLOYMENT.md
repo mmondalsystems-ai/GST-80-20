@@ -153,7 +153,7 @@ Edit `.env`:
 DATABASE_URL=postgresql+psycopg2://finops:choose-a-strong-password@localhost:5432/finops
 SECRET_KEY=<paste the output of the command below>
 SESSION_HTTPS_ONLY=1
-BOOTSTRAP_ADMIN_EMAIL=chiranjib.sarma@protivitiglobal.in
+BOOTSTRAP_ADMIN_EMAIL=admin@oswalgroup.net
 ORG_NAME=Oswal Group
 ```
 

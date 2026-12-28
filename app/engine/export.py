@@ -19,7 +19,15 @@ def _sheet(wb, title, columns, rows):
     for c in ws[1]:
         c.font, c.fill, c.alignment = HDR_FONT, HDR_FILL, Alignment(vertical="center")
     for r in rows:
-        ws.append([r.get(c, "") for c in columns])
+        values = [r.get(c, "") for c in columns]
+        ws.append(values)
+        # Values originating in Tally/master text must remain text even when a
+        # supplier or narration begins with an Excel formula prefix. Purposeful
+        # report formulas are added separately below and are not passed here.
+        row_no = ws.max_row
+        for column_no, value in enumerate(values, 1):
+            if isinstance(value, str) and value.startswith(("=", "+", "-", "@")):
+                ws.cell(row_no, column_no).data_type = "s"
     ws.freeze_panes = "A2"
     if rows:
         ws.auto_filter.ref = ws.dimensions
@@ -186,6 +194,7 @@ def build_workbook(db, run) -> io.BytesIO:
     for c in ws[1]:
         c.font, c.fill = HDR_FONT, HDR_FILL
     ws.append(["Run", f"{run.label} ({run.period_month}, {run.financial_year}) - {run.status}"])
+    ws.append(["Company", run.company_name or "(legacy company)"])
     ws.append(["Source files", json.dumps(json.loads(run.source_files or "{}"))])
     # Show the configuration actually recorded with this run. Older frozen
     # snapshots may contain controls which are no longer accepted for new runs.
@@ -209,7 +218,7 @@ def build_period_workbook(db, runs, cfg) -> io.BytesIO:
     db_rows = (list(db.scalars(select(RunRow).where(RunRow.run_id.in_(ids))
                                .order_by(RunRow.voucher_date, RunRow.run_id, RunRow.id)))
                if ids else [])
-    plain = [dict(voucher_id=r.voucher_id, head=r.head, project=r.project,
+    plain = [dict(run_id=r.run_id, voucher_id=r.voucher_id, head=r.head, project=r.project,
                   eligibility=r.eligibility, gst_status=r.gst_status, closing=r.closing,
                   ledger=r.ledger, gstin=r.gstin, month=r.month)
              for r in db_rows]
@@ -253,28 +262,49 @@ def build_period_workbook(db, runs, cfg) -> io.BytesIO:
 
     month_rows = []
     for run in runs:
-        items = [row for row in plain if row["month"] == run.period_month]
+        items = [row for row in plain if row["run_id"] == run.id]
         stats = summarise_portfolio(items, cfg)
-        month_rows.append({"Month": run.period_start, "Label": run.label,
+        month_rows.append({"Month": run.period_start, "Company": run.company_name,
+                           "Label": run.label,
                            "Status": run.status, "Eligible": stats["eligible"],
                            "Registered": stats["registered"],
                            "Unregistered": stats["unregistered"],
                            "Registered %": stats["pct"] / 100})
     month_ws = _sheet(wb, "Month by Month",
-                      ["Month", "Label", "Status", "Eligible", "Registered",
+                      ["Month", "Company", "Label", "Status", "Eligible", "Registered",
                        "Unregistered", "Registered %"], month_rows)
     for row_no in range(2, month_ws.max_row + 1):
         month_ws.cell(row_no, 1).number_format = "mmm-yy"
-        for col in (4, 5, 6):
+        for col in (5, 6, 7):
             month_ws.cell(row_no, col).number_format = "#,##0.00"
-        month_ws.cell(row_no, 7).number_format = "0.00%"
+        month_ws.cell(row_no, 8).number_format = "0.00%"
 
-    detail_columns = ["Run Label", "Run Status"] + COLUMNS
+    company_rows = []
+    for company in sorted({run.company_name or "(legacy company)" for run in runs}):
+        company_run_ids = {run.id for run in runs
+                           if (run.company_name or "(legacy company)") == company}
+        stats = summarise_portfolio(
+            [row for row in plain if row["run_id"] in company_run_ids], cfg)
+        company_rows.append({
+            "Company": company, "Eligible": stats["eligible"],
+            "Registered": stats["registered"], "Unregistered": stats["unregistered"],
+            "Registered %": stats["pct"] / 100, "Shortfall": stats["gap"],
+            "Tax exposure": stats["exposure"],
+        })
+    company_ws = _sheet(wb, "By Company",
+        ["Company", "Eligible", "Registered", "Unregistered", "Registered %",
+         "Shortfall", "Tax exposure"], company_rows)
+    for row_no in range(2, company_ws.max_row + 1):
+        for col in (2, 3, 4, 6, 7):
+            company_ws.cell(row_no, col).number_format = "#,##0.00"
+        company_ws.cell(row_no, 5).number_format = "0.00%"
+
+    detail_columns = ["Company", "Run Label", "Run Status"] + COLUMNS
     details = []
     for r in db_rows:
         run = run_by_id[r.run_id]
         details.append({
-            "Run Label": run.label, "Run Status": run.status,
+            "Company": run.company_name, "Run Label": run.label, "Run Status": run.status,
             "Unique_Voucher_ID": r.voucher_id, "Head": r.head, "Year": r.year,
             "Month": r.voucher_date.replace(day=1) if r.voucher_date else None,
             "Voucher_Date": r.voucher_date, "Voucher_Type": r.voucher_type,
@@ -288,18 +318,19 @@ def build_period_workbook(db, runs, cfg) -> io.BytesIO:
         })
     detail = _sheet(wb, "80-20 Table", detail_columns, details)
     for row_no in range(2, detail.max_row + 1):
-        detail.cell(row_no, 6).number_format = "mmm-yy"
-        for col in (7, 11):
+        detail.cell(row_no, 7).number_format = "mmm-yy"
+        for col in (8, 12):
             detail.cell(row_no, col).number_format = "dd-mmm-yy"
-        for col in (18, 19, 20):
+        for col in (19, 20, 21):
             detail.cell(row_no, col).number_format = "#,##0.00"
 
     items = (list(db.scalars(select(Rectification).where(Rectification.run_id.in_(ids))
                              .order_by(Rectification.run_id, Rectification.id))) if ids else [])
     _sheet(wb, "Needs Review",
-           ["Month", "Run Status", "Unique_Voucher_ID", "Account Ledger (resolved)",
+           ["Company", "Month", "Run Status", "Unique_Voucher_ID", "Account Ledger (resolved)",
             "Issue", "Suggestions", "Workflow Status"],
-           [{"Month": run_by_id[item.run_id].period_start,
+           [{"Company": run_by_id[item.run_id].company_name,
+             "Month": run_by_id[item.run_id].period_start,
              "Run Status": run_by_id[item.run_id].status,
              "Unique_Voucher_ID": item.voucher_id,
              "Account Ledger (resolved)": item.ledger, "Issue": item.reason,
@@ -307,7 +338,7 @@ def build_period_workbook(db, runs, cfg) -> io.BytesIO:
             for item in items])
     review = wb["Needs Review"]
     for row_no in range(2, review.max_row + 1):
-        review.cell(row_no, 1).number_format = "mmm-yy"
+        review.cell(row_no, 2).number_format = "mmm-yy"
 
     ws = wb.create_sheet("Settings Used")
     ws.append(["Setting", "Value"])
@@ -331,14 +362,14 @@ def missing_gstin_workbook(db) -> io.BytesIO:
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Complete GSTIN"
-    ws.append(["Account_Name", "Group_Name", "PAN_no", "GSTIN", "Current issue"])
+    ws.append(["Company_Name", "Account_Name", "Group_Name", "PAN_no", "GSTIN", "Current issue"])
     for c in ws[1]:
         c.font, c.fill = HDR_FONT, HDR_FILL
     for r in rows:
-        ws.append([r.account_name, r.group_name, r.pan, r.gstin,
+        ws.append([r.company_name, r.account_name, r.group_name, r.pan, r.gstin,
                    "No GSTIN on file" if not r.gstin else f"Invalid: {r.gstin_valid}"])
     ws.freeze_panes = "A2"
-    for i, w in enumerate([46, 26, 16, 20, 30], 1):
+    for i, w in enumerate([38, 46, 26, 16, 20, 30], 1):
         ws.column_dimensions[get_column_letter(i)].width = w
 
     note = wb.create_sheet("How to use this")

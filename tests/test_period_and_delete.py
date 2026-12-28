@@ -94,7 +94,8 @@ def main():
         assert wb["80-20 Table"].max_row == 3
         wb.close()
 
-        client.get("/logout")
+        assert client.post("/logout", data={"csrf_token_value": csrf},
+                           follow_redirects=False).status_code == 303
         page = client.get("/login")
         preparer_csrf = html.unescape(re.search(
             r'name="csrf_token_value" value="([^"]+)"', page.text).group(1))
@@ -110,7 +111,8 @@ def main():
                            data={"reason": "Preparer cannot delete frozen",
                                  "csrf_token_value": preparer_csrf}).status_code == 403
 
-        client.get("/logout")
+        assert client.post("/logout", data={"csrf_token_value": preparer_csrf},
+                           follow_redirects=False).status_code == 303
         page = client.get("/login")
         csrf = html.unescape(re.search(
             r'name="csrf_token_value" value="([^"]+)"', page.text).group(1))

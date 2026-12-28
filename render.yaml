@@ -30,6 +30,20 @@ services:
         value: admin@oswalgroup.net
       - key: BOOTSTRAP_ADMIN_PASSWORD
         sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_OAUTH_REDIRECT_URI
+        sync: false
+      - key: GOOGLE_DRIVE_ROOT_FOLDER_ID
+        sync: false
+      - key: GOOGLE_DRIVE_MAX_FILES
+        value: "5000"
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
     disk:
       name: gst-80-20-files
       mountPath: /var/data/gst8020

@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import openpyxl
 
 TEST_VAR = tempfile.mkdtemp(prefix="gst8020-hardening-test-")
 os.environ["VAR_DIR"] = TEST_VAR
@@ -18,6 +19,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.engine import readers as R
 from app.routers import gst8020
+from app.engine.export import _sheet
 
 
 def csrf(page: str) -> str:
@@ -60,8 +62,17 @@ def main():
             raise AssertionError("non-xlsx upload should be rejected")
         except R.IngestError as exc:
             assert ".xlsx" in str(exc)
+        corrupt_xlsx = UploadFile(file=io.BytesIO(b"PK"), filename="corrupt.xlsx")
+        try:
+            asyncio.run(gst8020.read_xlsx_upload(corrupt_xlsx, "Test workbook"))
+            raise AssertionError("a renamed or corrupt ZIP must be rejected")
+        except R.IngestError as exc:
+            assert "valid .xlsx" in str(exc)
     finally:
         gst8020.MAX_UPLOAD_BYTES, gst8020.MAX_UPLOAD_MB = original_bytes, original_mb
+    wb = openpyxl.Workbook(); wb.remove(wb.active)
+    ws = _sheet(wb, "Safe", ["Supplier"], [{"Supplier": "=HYPERLINK(\"https://evil.test\")"}])
+    assert ws["A2"].data_type == "s", "source text must not become an Excel formula"
     print("PASS: security headers, sign-in throttling and upload boundary")
 
 

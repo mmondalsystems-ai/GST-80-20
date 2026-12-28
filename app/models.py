@@ -7,7 +7,7 @@ The ledger-override table is retained solely to read historical records; new
 calculations never use it.
 """
 import datetime as dt
-from sqlalchemy import (String, Integer, Float, Boolean, DateTime, Text, ForeignKey,
+from sqlalchemy import (String, Integer, Float, Boolean, DateTime, Text, ForeignKey, LargeBinary,
                         UniqueConstraint, Index)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .db import Base
@@ -15,6 +15,25 @@ from .db import Base
 
 def now():
     return dt.datetime.now(dt.timezone.utc)
+
+
+class BackupTransfer(Base):
+    """Temporary encrypted uploads and the recovery point before a restore."""
+    __tablename__ = "backup_transfers"
+    __table_args__ = {"info": {"backup_internal": True}}
+    token: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner_id: Mapped[int] = mapped_column(Integer, index=True)
+    kind: Mapped[str] = mapped_column(String(20), index=True)
+    content: Mapped[bytes] = mapped_column(LargeBinary, default=b"")
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class LoginThrottle(Base):
+    __tablename__ = "login_throttle"
+    __table_args__ = {"info": {"backup_internal": True}}
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    started: Mapped[int] = mapped_column(Integer)
 
 
 class User(Base):
@@ -25,6 +44,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(20), default="viewer")   # admin | preparer | viewer
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    drive_search_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
     last_login: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -39,6 +59,9 @@ class Run(Base):
     """One month's calculation, kept as a permanent snapshot."""
     __tablename__ = "runs"
     id: Mapped[int] = mapped_column(primary_key=True)
+    company_name: Mapped[str] = mapped_column(String(200), default="", index=True)
+    assessment_year: Mapped[str] = mapped_column(String(12), default="", index=True)
+    project_name: Mapped[str] = mapped_column(String(160), default="All projects", index=True)
     label: Mapped[str] = mapped_column(String(120))
     period_month: Mapped[str] = mapped_column(String(10), index=True)     # "Jul-26"
     period_start: Mapped[dt.date | None] = mapped_column(nullable=True)
@@ -56,8 +79,24 @@ class Run(Base):
     created_by: Mapped["User"] = relationship()
     rows: Mapped[list["RunRow"]] = relationship(back_populates="run", cascade="all, delete-orphan")
 
+    @property
+    def display_assessment_year(self):
+        if self.assessment_year:
+            return self.assessment_year
+        try:
+            start = int((self.financial_year or "").split("-")[0]) + 1
+            return f"{start}-{start + 1}"
+        except (TypeError, ValueError):
+            return self.financial_year or "Not recorded"
 
-Index("uq_active_run_month", Run.period_month, Run.financial_year, unique=True,
+    @property
+    def display_project(self):
+        return self.project_name or "All projects"
+
+
+Index("uq_active_run_scope_month", Run.assessment_year, Run.company_name, Run.project_name,
+      Run.period_month, Run.financial_year,
+      unique=True,
       sqlite_where=(Run.status != "superseded"),
       postgresql_where=(Run.status != "superseded"))
 
@@ -148,7 +187,10 @@ class Creditor(Base):
     """The GSTIN master, held in the application so corrections persist."""
     __tablename__ = "creditors"
     id: Mapped[int] = mapped_column(primary_key=True)
-    name_key: Mapped[str] = mapped_column(String(220), unique=True, index=True)
+    company_name: Mapped[str] = mapped_column(String(200), default="", index=True)
+    # Includes the company key plus the supplier key. Keep enough headroom for
+    # long legal names when PostgreSQL enforces VARCHAR lengths.
+    name_key: Mapped[str] = mapped_column(String(500), unique=True, index=True)
     account_name: Mapped[str] = mapped_column(String(220))
     legal_name: Mapped[str] = mapped_column(String(220), default="")
     group_name: Mapped[str] = mapped_column(String(120), default="")
@@ -185,9 +227,10 @@ class AuditLog(Base):
 
 
 class AISetting(Base):
-    """One-row, disabled-by-default control plane for optional Anthropic features."""
+    """One-row, disabled-by-default control plane for optional AI assistance."""
     __tablename__ = "ai_settings"
     id: Mapped[int] = mapped_column(primary_key=True, default=1)
+    provider: Mapped[str] = mapped_column(String(20), default="openrouter")
     enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     explain_classification: Mapped[bool] = mapped_column(Boolean, default=False)
     monthly_risk_summary: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -195,8 +238,10 @@ class AISetting(Base):
     results_qa: Mapped[bool] = mapped_column(Boolean, default=False)
     creditor_suggestions: Mapped[bool] = mapped_column(Boolean, default=False)
     draft_narratives: Mapped[bool] = mapped_column(Boolean, default=False)
-    model: Mapped[str] = mapped_column(String(100), default="claude-sonnet-5")
-    max_tokens: Mapped[int] = mapped_column(Integer, default=1200)
+    model: Mapped[str] = mapped_column(String(100), default="anthropic/claude-sonnet-5.5")
+    openrouter_model: Mapped[str] = mapped_column(String(100), default="anthropic/claude-sonnet-5.5")
+    anthropic_model: Mapped[str] = mapped_column(String(100), default="claude-sonnet-5")
+    max_tokens: Mapped[int] = mapped_column(Integer, default=1800)
     input_cost_per_million: Mapped[float] = mapped_column(Float, default=0)
     output_cost_per_million: Mapped[float] = mapped_column(Float, default=0)
     monthly_budget_usd: Mapped[float] = mapped_column(Float, default=0)
@@ -220,13 +265,14 @@ class AIInteraction(Base):
 
 
 class AIUsage(Base):
-    """FinOps telemetry captured from each Anthropic response or error."""
+    """FinOps telemetry captured from each configured AI provider."""
     __tablename__ = "ai_usage"
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"), nullable=True, index=True)
     interaction_id: Mapped[int | None] = mapped_column(ForeignKey("ai_interactions.id", ondelete="SET NULL"), nullable=True)
     capability: Mapped[str] = mapped_column(String(40), index=True)
+    provider: Mapped[str] = mapped_column(String(20), default="openrouter", index=True)
     model: Mapped[str] = mapped_column(String(100), default="")
     success: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     input_tokens: Mapped[int] = mapped_column(Integer, default=0)
@@ -265,3 +311,38 @@ class AppSecret(Base):
     fingerprint: Mapped[str] = mapped_column(String(20), default="")
     updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class GoogleDriveCredential(Base):
+    """Per-user Google OAuth grant; tokens are encrypted at rest."""
+    __tablename__ = "google_drive_credentials"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    encrypted_access_token: Mapped[str] = mapped_column(Text, default="")
+    encrypted_refresh_token: Mapped[str] = mapped_column(Text, default="")
+    token_expires_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    scopes: Mapped[str] = mapped_column(Text, default="")
+    google_email: Mapped[str] = mapped_column(String(255), default="")
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+    user: Mapped["User"] = relationship()
+
+
+class InvoiceLink(Base):
+    """A user-reviewed Bill_No match to a Drive file; Drive is never mutated."""
+    __tablename__ = "invoice_links"
+    __table_args__ = (UniqueConstraint("run_id", "user_id", "bill_no", "drive_file_id",
+                                       name="uq_invoice_link_user_file"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    bill_no: Mapped[str] = mapped_column(String(120), default="", index=True)
+    drive_file_id: Mapped[str] = mapped_column(String(200))
+    file_name: Mapped[str] = mapped_column(String(500), default="")
+    mime_type: Mapped[str] = mapped_column(String(160), default="")
+    web_view_link: Mapped[str] = mapped_column(Text, default="")
+    modified_time: Mapped[str] = mapped_column(String(60), default="")
+    is_manual: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    removed: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    removed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    run: Mapped["Run"] = relationship()
+    user: Mapped["User"] = relationship()

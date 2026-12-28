@@ -8,6 +8,7 @@ scratch.mkdir(exist_ok=True)
 os.environ["VAR_DIR"] = tempfile.mkdtemp(prefix="gst8020-ai-route-", dir=scratch)
 os.environ["BOOTSTRAP_ADMIN_EMAIL"] = "admin@ai.test"
 os.environ["BOOTSTRAP_ADMIN_PASSWORD"] = "TestPassword1234"
+os.environ.pop("OPENROUTER_API_KEY", None)
 os.environ.pop("ANTHROPIC_API_KEY", None)
 
 from starlette.requests import Request
@@ -31,17 +32,26 @@ def main():
     Base.metadata.create_all(engine)
     with sessionmaker(engine)() as db:
         fresh_settings = settings(db)
-    assert fresh_settings.model == "claude-sonnet-5" and fresh_settings.enabled is False
+    assert fresh_settings.model == "anthropic/claude-sonnet-5.5" and fresh_settings.enabled is False
     rendered = templates.get_template("gst/ai.html").render(
         request=request, user=user, nav="ai", settings=fresh_settings,
         key_status={"configured": False, "source": "Not configured", "fingerprint": "", "updated_at": None},
-        capabilities=CAPABILITIES, runs=[], result_rows=[],
-        creditors=[], interactions=[], selected=None, suggestions=[], finops=finops,
-        flash=None)
-    assert "AI Workspace" in rendered and "Disabled by default" in rendered
-    assert "Anthropic key not configured" in rendered
-    assert "Anthropic usage" in rendered
-    print("PASS: fresh AI Workspace is disabled and renders without an API key")
+        capabilities=CAPABILITIES, runs=[], interactions=[], selected=None,
+        selected_sections=[], selected_metrics={})
+    assert "Intelligent Insights" in rendered and "is not active" in rendered
+    assert "API key" not in rendered and "Usage and cost" not in rendered
+    assert 'id="floating-chat"' in rendered and "Ask 80:20" in rendered
+    assert "Question and answer" not in rendered
+    controls = templates.get_template("admin/ai_controls.html").render(
+        request=request, user=user, nav="ai_controls", settings=fresh_settings,
+        key_status={"configured": False, "source": "Not configured", "fingerprint": ""},
+        openrouter_status={"configured": False, "source": "Not configured", "fingerprint": ""},
+        anthropic_status={"configured": False, "source": "Not configured", "fingerprint": ""},
+        providers={"openrouter": "OpenRouter", "anthropic": "Anthropic direct"},
+        capabilities=CAPABILITIES, finops=finops | {"by_provider": {}}, flash=None, api_test=None)
+    assert "OpenRouter API key" in controls and "Anthropic direct API key" in controls
+    assert "Connect one or both providers" in controls and "Usage and cost" in controls
+    print("PASS: dual-provider Intelligent Insights controls are admin-scoped")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,104 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}{% set nav = 'drive' %}
+{% block title %}Invoices · {{ run.period_month }}{% endblock %}
+{% block subnav %}{% include "_gst_nav.html" %}{% endblock %}
+{% block content %}
+<a class="back-link" href="/gst8020/drive">Invoice workspace</a>
+<div class="page-head"><div><div class="context">{{ run.display_assessment_year }} → {{ run.company_name }} → {{ run.display_project }} → {{ run.label }}</div><h1>Invoice matches · {{ run.period_month }}</h1><p class="sub">Review each bill's full 80:20 calculation beside its matching files. Duplicate Drive files are retained for review.</p></div>
+  {% if drive_enabled and credential and configured and user.can_edit %}<form method="post" action="/gst8020/drive/runs/{{ run.id }}/invoices/search" data-loading="Searching Drive…"><input type="hidden" name="csrf_token_value" value="{{ csrf_token(request) }}"><button class="primary" type="submit">Search Drive now</button></form>{% endif %}</div>
+{% if flash %}<div class="callout ok prominent"><span>{{ flash }}</span></div>{% endif %}
+{% if not credential %}<div class="callout warn"><span>Connect your Google account to search Drive. You can still add invoice links manually below.</span><a href="/gst8020/drive">Open connection settings</a></div>{% endif %}
+{% if not drive_enabled %}<div class="callout warn"><span>Google Drive search is not enabled for your account.</span></div>{% endif %}
+{% if not credential or not drive_enabled or not configured %}<p class="note">Need help enabling search? <a href="/gst8020/drive">View connection steps</a> or <a href="/static/Google_Drive_Setup_Guide.md" download>download the setup guide</a>.</p>{% endif %}
+{% if cash_exempt_bills %}<div class="callout info"><strong>Cash invoices are not expected</strong><span>{{ cash_exempt_bills }} cash bill{{ '' if cash_exempt_bills == 1 else 's' }} excluded from Drive search and invoice-coverage reporting.</span></div>{% endif %}
+
+<div class="invoice-finder card" role="search">
+  <label for="invoice-filter">Find a bill or supplier</label>
+  <input type="search" id="invoice-filter" placeholder="Type a bill number, party or voucher" autocomplete="off">
+  <label for="invoice-status">Invoice status</label>
+  <select id="invoice-status"><option value="all">All bills</option><option value="missing">No linked invoice</option><option value="linked">Has a link</option></select>
+  <span id="invoice-filter-count" role="status" aria-live="polite"></span>
+</div>
+<div class="invoice-review-list" id="invoice-review-list">
+{% for bill, links in grouped.items() %}
+{% set rows = bill_rows.get(bill, []) %}
+<article class="card invoice-review-card" id="bill-{{ loop.index }}" data-invoice-status="{{ 'linked' if links else 'missing' }}">
+  <div class="invoice-review-head">
+    <div><span class="context">Bill number</span><h2 class="mono">{{ bill }}</h2></div>
+    <div class="invoice-counts"><span>{{ rows|length }} calculation line{{ '' if rows|length == 1 else 's' }}</span><span>{{ links|length }} Drive match{{ '' if links|length == 1 else 'es' }}</span></div>
+  </div>
+  <div class="invoice-review-grid">
+    <section class="bill-calculation">
+      <h3>80:20 calculation details</h3>
+      {% for r in rows %}
+      <div class="bill-line-summary">
+        <div><span>Party / ledger</span><strong>{{ r.ledger or '—' }}</strong></div>
+        <div><span>GSTIN</span><strong class="mono">{{ r.gstin or 'Not available' }}</strong></div>
+        <div><span>Voucher</span><strong class="mono">{{ r.voucher_type }} {{ r.voucher_no }}</strong></div>
+        <div><span>Voucher date</span><strong class="mono">{{ r.voucher_date | dmy }}</strong></div>
+        <div><span>Project</span><strong>{{ r.project or '—' }}</strong></div>
+        <div><span>Closing amount</span><strong>{{ r.closing | inr }}</strong></div>
+        <div><span>80:20</span>{{ m.elig_pill(r.eligibility) }}</div>
+        <div><span>GST status</span>{{ m.status_pill(r.gst_status) }}</div>
+      </div>
+      {% endfor %}
+      <details class="bill-full-details">
+        <summary>View all 80:20 sheet fields</summary>
+        <div class="table-scroll"><table class="compact-table"><thead><tr>
+          <th>Unique Voucher ID</th><th>Head</th><th>Year</th><th>Month</th><th>Voucher Date</th>
+          <th>Voucher Type</th><th>Voucher No.</th><th>Bill No.</th><th>Bill Date</th><th>Project Name</th>
+          <th>Narration</th><th>Account Head</th><th>Account Name</th><th>Account Ledger</th><th>GST No.</th>
+          <th class="n">Debit</th><th class="n">Credit</th><th class="n">Closing</th><th>Formula Key</th><th>80-20</th><th>GST Status</th>
+        </tr></thead><tbody>
+        {% for r in rows %}<tr>
+          <td class="mono">{{ r.voucher_id }}</td><td>{{ r.head }}</td><td>{{ r.year }}</td><td>{{ r.month }}</td><td class="mono">{{ r.voucher_date | dmy }}</td>
+          <td>{{ r.voucher_type }}</td><td class="mono">{{ r.voucher_no }}</td><td class="mono">{{ r.bill_no }}</td><td class="mono">{{ r.bill_date | dmy }}</td><td>{{ r.project }}</td>
+          <td class="wide note">{{ r.narration }}</td><td>{{ r.account_head }}</td><td>{{ r.account_name }}</td><td>{{ r.ledger }}</td><td class="mono">{{ r.gstin }}</td>
+          <td class="n">{{ r.debit | inr }}</td><td class="n">{{ r.credit | inr }}</td><td class="n">{{ r.closing | inr }}</td><td class="mono">{{ r.formula_key }}</td><td>{{ m.elig_pill(r.eligibility) }}</td><td>{{ m.status_pill(r.gst_status) }}</td>
+        </tr>{% endfor %}
+        </tbody></table></div>
+      </details>
+    </section>
+    <section class="bill-drive-files">
+      <h3>Matching Drive files</h3>
+      {% for link in links %}<div class="invoice-match"><div class="invoice-preview-wrap" data-invoice-preview><a href="{{ link.web_view_link }}" target="_blank" rel="noopener noreferrer"><strong>{{ link.file_name }}</strong></a><small>{% if link.is_manual %}Manually supplied Drive link{% else %}{{ link.mime_type }}{% if link.modified_time %}, {{ link.modified_time }}{% endif %}{% endif %}</small>{% if not link.is_manual %}<small>{{ link.match_reason }} · {{ (link.match_score * 100)|round|int }}% confidence</small>{% endif %}<aside class="invoice-preview-popout" role="tooltip"><header><strong>{{ link.file_name }}</strong><small>Click the link to open in a new tab</small></header>{% if not link.is_manual and link.mime_type in ['application/pdf','image/png','image/jpeg','image/gif','image/webp'] %}<iframe title="Preview of {{ link.file_name }}" data-preview-src="/gst8020/drive/links/{{ link.id }}/preview"></iframe>{% else %}<div class="invoice-preview-unavailable">Open this link in a new tab to view the file.</div>{% endif %}</aside></div>
+        {% if user.is_admin or link.user_id == user.id %}<form method="post" action="/gst8020/drive/links/{{ link.id }}/remove"><input type="hidden" name="csrf_token_value" value="{{ csrf_token(request) }}"><button class="small quiet" type="submit">Remove link</button></form>{% endif %}</div>
+      {% else %}<div class="empty compact">No linked invoice found.</div>{% endfor %}
+      {% if user.can_edit %}<details class="manual-link-entry"><summary>Add a Drive link manually</summary>
+        <form method="post" action="/gst8020/drive/runs/{{ run.id }}/invoices/manual">
+          <input type="hidden" name="csrf_token_value" value="{{ csrf_token(request) }}"><input type="hidden" name="bill_no" value="{{ bill }}">
+          <label>Google Drive link<input type="url" name="web_view_link" required placeholder="https://drive.google.com/file/d/…"></label>
+          <label>Display name <small>(optional)</small><input type="text" name="file_name" maxlength="500" placeholder="Example: Supplier invoice {{ bill }}"></label>
+          <button class="small primary" type="submit">Save link</button>
+        </form><p class="note">This stores only the link in the portal. It does not upload, alter or delete the Drive file.</p>
+      </details>{% endif %}
+    </section>
+  </div>
+</article>
+{% else %}<div class="card empty">This calculation has no Bill_No values to match.</div>{% endfor %}
+</div>
+<div class="card empty" id="invoice-no-results" hidden>No bills match your filters. Clear the search or change the invoice status.</div>
+<p class="note" style="margin-top:12px">Removing a link changes only this portal record. It never deletes or changes the Google Drive file.</p>
+<script>
+(function () {
+  var search = document.getElementById('invoice-filter');
+  var status = document.getElementById('invoice-status');
+  var cards = Array.from(document.querySelectorAll('#invoice-review-list .invoice-review-card'));
+  var count = document.getElementById('invoice-filter-count');
+  function filterBills() {
+    var query = search.value.trim().toLocaleLowerCase();
+    var shown = 0;
+    cards.forEach(function (card) {
+      var matches = (!query || card.textContent.toLocaleLowerCase().includes(query)) &&
+        (status.value === 'all' || card.dataset.invoiceStatus === status.value);
+      card.hidden = !matches;
+      if (matches) shown++;
+    });
+    count.textContent = shown + ' of ' + cards.length + ' bills';
+    document.getElementById('invoice-no-results').hidden = shown !== 0 || cards.length === 0;
+  }
+  search.addEventListener('input', filterBills);
+  status.addEventListener('change', filterBills);
+  filterBills();
+}());
+</script>
+{% endblock %}

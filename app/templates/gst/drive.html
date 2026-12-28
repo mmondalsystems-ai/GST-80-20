@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% set nav = 'drive' %}
+{% block title %}Invoice documents{% endblock %}
+{% block subnav %}{% include "_gst_nav.html" %}{% endblock %}
+{% block content %}
+<div class="page-head"><div><div class="context">Invoice workspace</div><h1>Invoice documents</h1>
+  <p class="sub">Choose a calculation to find invoices or add a Google Drive link manually.</p></div></div>
+{% if flash %}<div class="callout ok prominent"><span>{{ flash }}</span></div>{% endif %}
+<section class="card pad drive-steps" aria-label="How to enable invoice search">
+  <h2>How to start searching</h2>
+  <ol><li><strong>Administrator:</strong> set up Google Drive and enable search for your portal account.</li><li><strong>You:</strong> connect the Google account that can open the invoice folder.</li><li><strong>Search:</strong> open a calculation below and select <strong>Search Drive now</strong>.</li></ol>
+  <p>Need help? <a href="/static/Google_Drive_Setup_Guide.md" download>Download the setup guide</a>{% if user.is_admin %} or <a href="/admin/google-drive">open administrator setup</a>{% endif %}.</p>
+</section>
+<section class="card pad">
+  <div class="section-title"><div><h2>Your Drive connection</h2><p>No shared personal Google account is used.</p></div></div>
+  {% if not drive_enabled %}<div class="callout warn"><strong>Access not enabled</strong><span>Ask your portal administrator to enable Drive search for your account. You can still add invoice links manually.</span>{% if user.is_admin %}<a href="/admin/google-drive#user-access">Enable user access</a>{% endif %}</div>
+  {% elif not configured %}<div class="callout warn"><strong>Administrator setup required</strong><span>Configure the client OAuth application and invoice root folder under Admin controls.</span>{% if user.is_admin %}<a href="/admin/google-drive">Configure Google Drive</a>{% endif %}</div>
+  {% elif credential %}<div class="connection-state"><span class="pill p-ok">Connected</span><strong>{{ credential.google_email or user.email }}</strong><span>{{ linked }} active invoice link(s)</span></div>
+    <form method="post" action="/gst8020/drive/disconnect"><input type="hidden" name="csrf_token_value" value="{{ csrf_token(request) }}"><button class="quiet" type="submit">Disconnect my Google account</button></form>
+  {% else %}<div class="callout"><span>Connect your own Google account with read-only Drive access.</span><a class="btn primary" href="/gst8020/drive/connect">Connect Google Drive</a></div>{% endif %}
+</section>
+<section><div class="section-title"><div><h2>Calculations</h2><p>Open a calculation to search or add invoice links. Manual links do not require a Drive connection.</p></div></div>
+  <div class="card"><div class="month-list">{% for run in runs %}<a href="/gst8020/drive/runs/{{ run.id }}/invoices"><div><strong>{{ run.display_assessment_year }} → {{ run.company_name }}</strong><small>{{ run.display_project }} → {{ run.label }} · {{ run.period_month }}</small></div><span>Review invoices</span></a>{% else %}<div class="empty">No calculations are available.</div>{% endfor %}</div></div>
+</section>
+{% endblock %}

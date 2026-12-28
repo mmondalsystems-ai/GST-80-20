@@ -95,6 +95,7 @@ def read_sheet(path_or_file, must_have, label):
     # consumed by the approved Python script, rather than accepting a heading
     # and then silently returning an empty field under another spelling.
     canonical = {
+        "COMPANY_NAME": "Company_Name",
         "DATE": "Date", "BILL_DATE": "Bill_Date", "VOUCHER_DATE": "Voucher_Date",
         "VOUCHER_TYPE": "Voucher_Type", "VOUCHER_NO": "Voucher_No",
         "PARTICULARS": "Particulars", "FIXED_GROUP_NAME": "Fixed_Group_Name",
@@ -114,11 +115,30 @@ def read_sheet(path_or_file, must_have, label):
             wb.close()
             raise IngestError(f"{label}: duplicate column heading {field!r}.")
         idx[field] = i
+    # Tally's Day Book and Search Voucher normally place the company in the
+    # banner rather than repeating it as a data column. Preserve that identity
+    # on every canonical row so the calculation route can validate and filter.
+    banner_company = ""
+    if "Company_Name" not in idx:
+        ignored = ("PAGE ", "FROM ", "ACCOUNTING YEAR", "DAY BOOK", "VOUCHER DETAILS")
+        for present in candidates:
+            if len(present) != 1:
+                continue
+            value = next(iter(present))
+            if (value and any(ch.isalpha() for ch in value)
+                    and not value.startswith(ignored)
+                    and not re.fullmatch(r"\d{4}-\d{4}", value)):
+                banner_company = norm(value)
+                break
     rows = []
     for row in ws.iter_rows(min_row=header_row + 1, values_only=True):
         if not any(c not in (None, "") for c in row):
             continue
-        rows.append({h: (row[i] if i < len(row) else None) for h, i in idx.items()})
+        item = {h: (row[i] if i < len(row) else None) for h, i in idx.items()}
+        if banner_company:
+            item["Company_Name"] = banner_company
+            item["_Company_From_Banner"] = True
+        rows.append(item)
     wb.close()
     if not rows:
         raise IngestError(f"{label}: the file has headings but no data rows.")

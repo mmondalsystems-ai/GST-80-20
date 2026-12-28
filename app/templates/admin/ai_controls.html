@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% set nav = 'ai_controls' %}
+{% block title %}Intelligent Insights controls{% endblock %}
+{% block subnav %}<div class="subnav admin-subnav"><div class="inner"><a href="/admin/users">Users</a><a href="/admin/google-drive">Google Drive</a><a href="/gst8020/ai/controls" class="on" aria-current="page">Intelligent Insights</a><a href="/admin/audit">Audit trail</a><a href="/admin/purge">Purge data</a></div></div>{% endblock %}
+{% block content %}
+<div class="page-head"><div><span class="context">Administrator only</span><h1>Intelligent Insights controls</h1><p class="sub">Choose OpenRouter or connect directly to Anthropic. Credentials are encrypted, each connection can be tested independently, and neither route can alter the GST 80:20 calculation.</p></div><a class="button secondary" href="/gst8020/ai">View Intelligent Insights</a></div>
+{% if flash %}<div class="callout ok prominent">{{ flash }}</div>{% endif %}
+{% if api_test %}<div class="callout {{ 'ok' if api_test.ok else 'warn' }} prominent"><strong>{{ 'Connection verified.' if api_test.ok else 'Connection needs attention.' }}</strong> {{ api_test.message }}</div>{% endif %}
+
+<section class="provider-section" id="api-key">
+  <div class="section-title"><div><span class="context">01 · Provider connections</span><h2>Connect one or both providers</h2><p>Save both keys if you want a ready fallback. Only the active provider selected below receives a digest or chatbot request.</p></div></div>
+  <div class="provider-grid">
+    {% for provider_id, label, status, hint in [
+      ('openrouter', 'OpenRouter', openrouter_status, 'Use an OpenRouter key to route requests to an Anthropic model through OpenRouter.'),
+      ('anthropic', 'Anthropic direct', anthropic_status, 'Use an Anthropic Console API key to call the native Messages API directly.')
+    ] %}
+    <article class="card pad provider-card {{ 'active' if settings.provider == provider_id else '' }}">
+      <div class="provider-head"><div><span class="status-dot {{ 'ok' if status.configured else 'bad' }}"></span><div><span class="context">{{ 'Active route' if settings.provider == provider_id else 'Available route' }}</span><h3>{{ label }}</h3></div></div><span class="pill {{ 'p-ok' if status.configured else 'p-mute' }}">{{ 'Connected' if status.configured else 'Not configured' }}</span></div>
+      <p>{{ hint }}</p>
+      <div class="provider-meta"><span>{{ status.source }}</span>{% if status.fingerprint %}<code>{{ status.fingerprint }}</code>{% endif %}</div>
+      <form method="post" action="/gst8020/ai/api-key" autocomplete="off" class="provider-form"><input type="hidden" name="csrf_token_value" value="{{ csrf_token(request) }}"><input type="hidden" name="provider" value="{{ provider_id }}"><label>{{ label }} API key<input type="password" name="api_key" minlength="20" required autocomplete="new-password" placeholder="Encrypted and never displayed again"></label><button type="submit">{{ 'Replace key' if status.configured else 'Save key' }}</button></form>
+      <div class="provider-actions">{% if status.configured %}<form method="post" action="/gst8020/ai/test-connection" data-loading="Testing connection…"><input type="hidden" name="csrf_token_value" value="{{ csrf_token(request) }}"><input type="hidden" name="provider" value="{{ provider_id }}"><button class="primary" type="submit">Test {{ label }}</button></form>{% endif %}{% if status.source == 'Admin UI' %}<form method="post" action="/gst8020/ai/api-key/remove"><input type="hidden" name="csrf_token_value" value="{{ csrf_token(request) }}"><input type="hidden" name="provider" value="{{ provider_id }}"><button class="secondary" type="submit">Remove stored key</button></form>{% endif %}</div>
+      {% if status.configured %}<small>A test sends only CONNECTION_OK; no GST or client data is transmitted.</small>{% endif %}
+    </article>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="box ai-controls section-block"><div class="body">
+  <div class="section-heading compact"><div><span class="context">02 · Runtime and cost</span><h2>Choose the active route</h2><p>The selected provider and its model are used for both executive digests and the floating assistant.</p></div></div>
+  <form method="post" action="/gst8020/ai/settings" class="ai-settings-form" id="settings"><input type="hidden" name="csrf_token_value" value="{{ csrf_token(request) }}">
+    <label class="ai-master-switch"><span class="switch"><input type="checkbox" name="enabled" value="1" {% if settings.enabled %}checked{% endif %}><span class="sw"></span></span><span><strong>Enable Intelligent Insights</strong><small>Executive digests and the floating assistant are available only while enabled.</small></span></label>
+    <div class="form-grid three">
+      <label>Active provider<select name="provider" required><option value="openrouter" {% if settings.provider == 'openrouter' %}selected{% endif %}>OpenRouter</option><option value="anthropic" {% if settings.provider == 'anthropic' %}selected{% endif %}>Anthropic direct</option></select><small>The active provider must have a configured key.</small></label>
+      <label>OpenRouter model<select name="openrouter_model" required><option value="anthropic/claude-sonnet-5.5" {% if settings.openrouter_model == 'anthropic/claude-sonnet-5.5' %}selected{% endif %}>Claude Sonnet 5.5 · executive quality</option><option value="anthropic/claude-haiku-5.5" {% if settings.openrouter_model == 'anthropic/claude-haiku-5.5' %}selected{% endif %}>Claude Haiku 5.5 · lower cost</option>{% if settings.openrouter_model not in ['anthropic/claude-sonnet-5.5','anthropic/claude-haiku-5.5'] %}<option value="{{ settings.openrouter_model }}" selected>{{ settings.openrouter_model }}</option>{% endif %}</select></label>
+      <label>Anthropic direct model<select name="anthropic_model" required><option value="claude-sonnet-5" {% if settings.anthropic_model == 'claude-sonnet-5' %}selected{% endif %}>Claude Sonnet 5 · executive quality</option><option value="claude-haiku-4-5-20251001" {% if settings.anthropic_model == 'claude-haiku-4-5-20251001' %}selected{% endif %}>Claude Haiku 4.5 · lower cost</option>{% if settings.anthropic_model not in ['claude-sonnet-5','claude-haiku-4-5-20251001'] %}<option value="{{ settings.anthropic_model }}" selected>{{ settings.anthropic_model }}</option>{% endif %}</select></label>
+      <label>Maximum output tokens<input type="number" name="max_tokens" min="256" max="4096" value="{{ settings.max_tokens }}"></label>
+      <label>Monthly guardrail (USD)<input type="number" step="0.01" min="0" name="monthly_budget_usd" value="{{ settings.monthly_budget_usd }}"><small>Shared across both providers. 0 means no application limit.</small></label>
+      <label>Input price / million<input type="number" step="0.01" min="0" name="input_cost_per_million" value="{{ settings.input_cost_per_million }}"></label>
+      <label>Output price / million<input type="number" step="0.01" min="0" name="output_cost_per_million" value="{{ settings.output_cost_per_million }}"></label>
+    </div><button class="primary" type="submit">Save provider and settings</button>
+  </form>
+</div></section>
+
+<section class="finops-section"><div class="section-title"><div><span class="context">AI FinOps</span><h2>Usage and cost</h2></div></div><div class="tiles"><div class="tile"><div class="k">Requests this month</div><div class="v">{{ finops.requests }}</div></div><div class="tile"><div class="k">Tokens</div><div class="v">{{ finops.tokens|inr(0) }}</div></div><div class="tile"><div class="k">Estimated cost</div><div class="v">${{ '%.4f'|format(finops.cost) }}</div></div><div class="tile"><div class="k">Success rate</div><div class="v">{{ '%.0f'|format(finops.success_rate) }}%</div></div></div>{% if finops.by_provider %}<div class="provider-usage">{% for provider_id, item in finops.by_provider.items() %}<div class="card pad"><span class="context">{{ providers.get(provider_id, provider_id) }}</span><strong>{{ item.requests }} requests · {{ item.tokens|inr(0) }} tokens</strong><small>${{ '%.4f'|format(item.cost) }} estimated · {{ item.errors }} errors</small></div>{% endfor %}</div>{% endif %}</section>
+{% endblock %}

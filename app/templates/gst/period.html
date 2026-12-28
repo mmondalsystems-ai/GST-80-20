@@ -16,7 +16,7 @@
     <label class="field"><span>Start month</span><input type="month" name="start" value="{{ start }}" required></label>
     <label class="field"><span>End month</span><input type="month" name="end" value="{{ end }}" required></label>
     <label class="field"><span>Calculation status</span>
-      <span><input type="checkbox" name="include_drafts" value="true" {% if include_drafts %}checked{% endif %}>
+      <span class="inline-check"><input type="checkbox" name="include_drafts" value="true" {% if include_drafts %}checked{% endif %}>
         Include draft calculations</span>
       <span class="help">Frozen calculations only are used by default.</span>
     </label>
@@ -27,7 +27,7 @@
 {% if stats %}
 <section>
   <div class="card hero">
-    <div><div class="eyebrow">Combined registered share · {{ runs | length }} month(s)</div>
+    <div class="year-summary"><div class="context">Combined registered share, {{ runs | length }} month(s)</div>
       <div class="bignum">{{ stats.pct | pct }}</div>{{ m.verdict(stats, cfg) }}{{ m.gauge(stats, cfg) }}</div>
     <div class="stats">
       <div class="stat big"><span>Eligible spend</span><b>{{ stats.eligible | inr }}</b></div>
@@ -43,16 +43,21 @@
 </div>
 <div class="grid g2">
   <div class="card"><div style="padding:15px 16px 4px"><h3>Months included</h3></div>
-    <table><thead><tr><th>Month</th><th>Label</th><th>Status</th></tr></thead><tbody>
-      {% for run in runs %}<tr><td>{{ run.period_month }}</td><td><a href="/gst8020/runs/{{ run.id }}">{{ run.label }}</a></td>
+    <table><thead><tr><th>Month</th><th>Company / label</th><th>Status</th></tr></thead><tbody>
+      {% for run in runs %}<tr><td>{{ run.period_month }}</td><td><strong>{{ run.display_assessment_year }} → {{ run.company_name or '(legacy company)' }}</strong><br>{{ run.display_project }} → <a href="/gst8020/runs/{{ run.id }}">{{ run.label }}</a></td>
         <td>{% if run.status == 'frozen' %}<span class="pill p-ok">Frozen</span>{% else %}<span class="pill p-mute">Draft</span>{% endif %}</td></tr>{% endfor %}
     </tbody></table></div>
-  <div class="card"><div style="padding:15px 16px 4px"><h3>By project</h3></div>
-    <table><thead><tr><th>Project</th><th class="n">Eligible</th><th class="n">Registered %</th></tr></thead><tbody>
-      {% for name, value in projects.items() %}<tr><td>{{ name }}</td><td class="n">{{ value.eligible | inr }}</td>
+  <div class="card"><div style="padding:15px 16px 4px"><h3>By company</h3></div>
+    <table><thead><tr><th>Company</th><th class="n">Eligible</th><th class="n">Registered %</th></tr></thead><tbody>
+      {% for name, value in companies.items() %}<tr><td>{{ name }}</td><td class="n">{{ value.eligible | inr }}</td>
         <td class="n">{{ value.pct | pct }}</td></tr>{% endfor %}
     </tbody></table></div>
 </div>
+<div class="card" style="margin-top:18px"><div style="padding:15px 16px 4px"><h3>By project</h3></div>
+  <table><thead><tr><th>Project</th><th class="n">Eligible</th><th class="n">Registered %</th></tr></thead><tbody>
+    {% for name, value in projects.items() %}<tr><td>{{ name }}</td><td class="n">{{ value.eligible | inr }}</td>
+      <td class="n">{{ value.pct | pct }}</td></tr>{% endfor %}
+  </tbody></table></div>
 {% else %}
 <div class="card"><div class="empty">No qualifying calculations exist in this period. Enable drafts for a review-only view, or freeze the required months.</div></div>
 {% endif %}

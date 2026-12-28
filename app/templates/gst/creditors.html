@@ -18,7 +18,7 @@
   <div class="tile"><div class="k">On file</div><div class="v">{{ counts.all }}</div></div>
   <div class="tile {% if counts.missing %}alert{% endif %}"><div class="k">No GSTIN</div>
     <div class="v">{{ counts.missing }}</div>
-    <div class="n">Some are genuinely unregistered — the rest are master-data gaps</div></div>
+    <div class="n">Some are genuinely unregistered; the rest are master-data gaps</div></div>
   <div class="tile {% if counts.invalid %}alert{% endif %}"><div class="k">Invalid GSTIN</div>
     <div class="v">{{ counts.invalid }}</div>
     <div class="n">Fails structure, checksum or PAN cross-check</div></div>
@@ -40,6 +40,7 @@
 
 <form class="toolbar" method="get" action="/gst8020/creditors">
   <input type="search" name="q" value="{{ q }}" placeholder="Supplier name…">
+  <select name="company"><option value="">All companies</option>{% for item in companies %}<option value="{{ item }}" {% if company == item %}selected{% endif %}>{{ item }}</option>{% endfor %}</select>
   <select name="show">
     <option value="missing" {% if show == 'missing' %}selected{% endif %}>Missing GSTIN</option>
     <option value="invalid" {% if show == 'invalid' %}selected{% endif %}>Invalid GSTIN</option>
@@ -51,10 +52,10 @@
 <div class="card scroll">
 {% if items %}
 <table>
-  <thead><tr><th>Supplier</th><th>Group</th><th>PAN</th><th>GSTIN</th><th>Check</th>
+  <thead><tr><th>Company</th><th>Supplier</th><th>Group</th><th>PAN</th><th>GSTIN</th><th>Check</th>
     {% if user.can_edit %}<th>Set GSTIN</th>{% endif %}</tr></thead>
   <tbody>{% for c in items %}
-    <tr><td>{{ c.account_name }}</td><td class="note">{{ c.group_name }}</td>
+    <tr><td class="note">{{ c.company_name or '(legacy)' }}</td><td>{{ c.account_name }}</td><td class="note">{{ c.group_name }}</td>
       <td class="mono">{{ c.pan }}</td><td class="mono">{{ c.gstin }}</td>
       <td>{% if not c.gstin %}<span class="pill p-mute">none</span>
           {% elif c.gstin_valid == 'ok' %}<span class="pill p-ok">valid</span>
@@ -71,5 +72,5 @@
 </table>
 {% else %}<div class="empty">No suppliers match.</div>{% endif %}
 </div>
-<p class="note" style="margin-top:12px">Showing at most 400 suppliers — narrow with the search box.</p>
+<p class="note" style="margin-top:12px">Showing at most 400 suppliers. Narrow with the search box.</p>
 {% endblock %}

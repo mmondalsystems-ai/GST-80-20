@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 import uuid
 
-from .config import BACKUP_DIR, BACKUP_DIR_EXPLICIT, DATABASE_URL, VAR_DIR
+from .config import BACKUP_DIR, BACKUP_DIR_EXPLICIT, DATABASE_URL, VAR_DIR, IS_VERCEL
 from .identity import installation_id
 
 
@@ -56,8 +56,8 @@ def backup_after_run(today=None):
     Returns (created, message). Failure never rolls back an already-saved run;
     the caller must display the failure prominently.
     """
-    if os.getenv("VERCEL"):
-        return False, "Cloud deployment: the database is backed up by Supabase, no local backup was made."
+    if IS_VERCEL:
+        raise RuntimeError("Automatic cloud backup is unavailable. An administrator can download a manual backup from Backup and restore.")
     today = today or dt.date.today()
     if BACKUP_DIR_EXPLICIT and not BACKUP_DIR.is_dir():
         raise FileNotFoundError(f"Configured backup folder is unavailable: {BACKUP_DIR}")
@@ -88,8 +88,8 @@ def backup_after_run(today=None):
 
 def archive_excel_after_run(content: bytes, filename: str):
     """Atomically retain the calculated workbook beside the database backup."""
-    if os.getenv("VERCEL"):
-        return False, "Cloud deployment: the Excel report is downloaded on demand, no local archive was made."
+    if IS_VERCEL:
+        raise RuntimeError("Cloud Excel archival is not configured; download the report manually.")
     if BACKUP_DIR_EXPLICIT and not BACKUP_DIR.is_dir():
         raise FileNotFoundError(f"Configured backup folder is unavailable: {BACKUP_DIR}")
     if not content:

@@ -2,12 +2,12 @@
 {% block title %}{{ run.period_month }} result{% endblock %}
 {% block subnav %}{% include "_gst_nav.html" %}{% endblock %}
 {% block content %}
-<a class="back-link" href="/gst8020">← Back to dashboard</a>
+<a class="back-link" href="/gst8020">Back to dashboard</a>
 <div class="page-head run-head">
-  <div><div class="eyebrow">{{ run.financial_year }} · {{ run.period_month }}</div><h1>{{ run.label }}</h1>
-    <div class="run-meta"><span>Created by {{ run.created_by.name }}</span><span>·</span><span>{{ run.created_at | stamp }}</span>
+  <div><div class="context">{{ run.display_assessment_year }} → {{ run.company_name }} → {{ run.display_project }} → {{ run.label }}</div><h1>{{ run.period_month }} result</h1>
+    <div class="run-meta"><span>Created by {{ run.created_by.name }}</span><span>{{ run.created_at | stamp }}</span>
       {% if run.status == 'frozen' %}<span class="pill p-ok">Frozen</span>{% elif run.status == 'superseded' %}<span class="pill p-warn">Superseded</span>{% else %}<span class="pill p-accent">Draft</span>{% endif %}</div></div>
-  <div class="actions"><a class="btn" href="/gst8020/runs/{{ run.id }}/export.xlsx">Export Excel</a><a class="btn" href="/gst8020/runs/{{ run.id }}/rows">View all {{ stats.rows }} rows</a></div>
+  <div class="actions"><a class="btn primary" href="/gst8020/runs/{{ run.id }}/review">Review {{ stats.rows }} rows</a><a class="btn" href="/gst8020/runs/{{ run.id }}/export.xlsx">Export Excel</a></div>
 </div>
 
 <ol class="progress-steps compact" aria-label="Calculation lifecycle">
@@ -20,7 +20,7 @@
 {% if flash %}<div class="callout warn prominent"><strong>Attention</strong><span>{{ flash }}</span></div>{% endif %}
 
 <section><div class="card hero elevated">
-  <div class="position-primary"><div class="eyebrow">Eligible registered share</div><div class="bignum">{{ stats.pct | pct }}</div>{{ m.verdict(stats, cfg) }}
+  <div class="position-primary"><div class="context">Eligible registered share</div><div class="bignum">{{ stats.pct | pct }}</div>{{ m.verdict(stats, cfg) }}
     <p class="position-context">{{ 'Threshold achieved.' if stats.pct >= cfg.threshold_pct else 'Below the required threshold. Review unregistered suppliers.' }}</p>{{ m.gauge(stats, cfg) }}</div>
   <div class="stats"><div class="stat big"><span>Eligible spend</span><b>{{ stats.eligible | inr }}</b></div><div class="stat"><span>Registered</span><b>{{ stats.registered | inr }}</b></div>
     <div class="stat"><span>Unregistered</span><b>{{ stats.unregistered | inr }}</b></div><div class="stat"><span>Ineligible spend</span><b>{{ stats.ineligible | inr }}</b></div><div class="stat {% if stats.gap %}bad{% endif %}"><span>Indicative exposure</span><b>{{ stats.exposure | inr }}</b></div></div>
@@ -28,29 +28,31 @@
 
 <section class="next-action card {% if open_rect %}needs-attention{% else %}ready{% endif %}">
   <div class="next-icon" aria-hidden="true">{% if open_rect %}!{% else %}✓{% endif %}</div>
-  <div class="next-copy"><div class="eyebrow">Recommended next step</div>
-    {% if open_rect %}<h2>Review {{ open_rect }} flagged voucher{{ '' if open_rect == 1 else 's' }}</h2><p>Check GSTIN and GST-ledger inconsistencies before finalising this month. Decisions annotate the snapshot; source corrections require a new draft.</p>
-      <a class="btn primary" href="/gst8020/rectifications?run_id={{ run.id }}">Open review queue <span aria-hidden="true">→</span></a>
-    {% elif run.status == 'draft' %}<h2>This draft is ready to finalise</h2><p>Freezing locks this monthly snapshot against changes or reruns. You can continue to view and export it.</p>
+  <div class="next-copy"><div class="context">Recommended next step</div>
+    {% if open_rect and run.status == 'draft' %}<h2>Review {{ open_rect }} flagged voucher{{ '' if open_rect == 1 else 's' }}</h2><p>Check GSTIN and GST-ledger inconsistencies before finalising this month. Decisions annotate the snapshot; source corrections require a new draft.</p>
+      <a class="btn primary" href="/gst8020/runs/{{ run.id }}/review?review=open">Open review table</a>
+      {% if user.can_edit %}<form method="post" action="/gst8020/runs/{{ run.id }}/freeze" onsubmit="return confirm('Freeze with {{ open_rect }} review item(s) still open? These items will remain open and cannot be edited while this calculation is frozen.')"><input type="hidden" name="csrf_token_value" value="{{ csrf_token(request) }}"><button class="secondary" type="submit">Freeze with reviews open</button></form><p class="note">Open items remain unresolved and cannot be edited after freezing.</p>{% endif %}
+    {% elif run.status == 'draft' and user.can_edit %}<h2>This draft is ready to finalise</h2><p>Freezing locks this monthly snapshot against changes or reruns. You can continue to view and export it.</p>
       <form method="post" action="/gst8020/runs/{{ run.id }}/freeze" onsubmit="return confirm('Freeze this month? The snapshot cannot be edited or rerun afterwards.')">
         <input type="hidden" name="csrf_token_value" value="{{ csrf_token(request) }}"><button class="primary" type="submit">Freeze {{ run.period_month }}</button></form>
-    {% else %}<h2>Month finalised</h2><p>This frozen snapshot is ready for reporting and export.</p><a class="btn primary" href="/gst8020/year">View year-to-date report</a>{% endif %}
+    {% elif run.status == 'draft' %}<h2>Draft ready for an editor</h2><p>Your viewer account can review and export this draft. A Preparer or Administrator can freeze the month.</p>
+    {% else %}<h2>Month finalised</h2><p>This frozen snapshot is ready for reporting and export.{% if open_rect %} {{ open_rect }} review item(s) remain open and are locked.{% endif %}</p><a class="btn primary" href="/gst8020/year">View year-to-date report</a>{% endif %}
   </div>
 </section>
 
-<section><div class="section-title"><div><div class="eyebrow">Explore this result</div><h2>Analysis and follow-up</h2></div></div>
+<section><div class="section-title"><div><div class="context">Explore this result</div><h2>Analysis and follow-up</h2></div></div>
   <div class="feature-links">
-    <a href="/gst8020/runs/{{ run.id }}/vendors"><span class="feature-icon">₹</span><div><strong>Unregistered suppliers</strong><small>Prioritise suppliers by eligible spend</small></div><span>→</span></a>
-    <a href="/gst8020/runs/{{ run.id }}/exceptions"><span class="feature-icon">!</span><div><strong>Data quality</strong><small>Inspect invalid GSTINs and source exceptions</small></div><span>→</span></a>
-    <a href="/gst8020/runs/{{ run.id }}/rows?flagged=1"><span class="feature-icon">≡</span><div><strong>Flagged rows</strong><small>See every transaction needing attention</small></div><span>→</span></a>
+    <a href="/gst8020/runs/{{ run.id }}/vendors"><span class="feature-icon">₹</span><div><strong>Unregistered suppliers</strong><small>Prioritise suppliers by eligible spend</small></div></a>
+    <a href="/gst8020/runs/{{ run.id }}/exceptions"><span class="feature-icon">!</span><div><strong>Data quality</strong><small>Inspect invalid GSTINs and source exceptions</small></div></a>
+    <a href="/gst8020/runs/{{ run.id }}/rows?flagged=1"><span class="feature-icon">≡</span><div><strong>Flagged rows</strong><small>See every transaction needing attention</small></div></a>
   </div>
 </section>
 
-<section class="dashboard-grid"><div class="card data-card"><div class="card-heading"><div><span class="eyebrow">By project</span><h2>Threshold position</h2></div></div>
+<section class="dashboard-grid"><div class="card data-card"><div class="card-heading"><div><span class="context">By project</span><h2>Threshold position</h2></div></div>
   <div class="scroll"><table><thead><tr><th>Project</th><th class="n">Eligible</th><th class="n">Registered</th><th>Position</th></tr></thead><tbody>{% for p,v in projects.items() %}<tr>
     <td><a href="/gst8020/runs/{{ run.id }}/rows?project={{ p | urlencode }}"><strong>{{ p }}</strong></a></td><td class="n">{{ v.eligible | lakh }}</td><td class="n">{{ v.pct | pct }}</td>
     <td><span class="pill {% if v.pct >= cfg.threshold_pct %}p-ok{% else %}p-bad{% endif %}">{{ 'On track' if v.pct >= cfg.threshold_pct else 'Below threshold' }}</span></td></tr>{% endfor %}</tbody></table></div></div>
-  <div class="card data-card"><div class="card-heading"><div><span class="eyebrow">Calculation summary</span><h2>Classification totals</h2></div></div>
+  <div class="card data-card"><div class="card-heading"><div><span class="context">Calculation summary</span><h2>Classification totals</h2></div></div>
     <div class="scroll"><table><thead><tr><th>Classification</th><th>Status</th><th class="n">Amount</th></tr></thead><tbody>{% for r in table %}<tr {% if r.total %}class="tot"{% endif %}>
       <td>{% if r.total %}{{ r.status }}{% else %}{{ r.elig }}{% endif %}</td><td>{% if not r.total %}{{ m.status_pill(r.status) }}{% endif %}</td><td class="n">{{ r.amount | inr }}</td></tr>{% endfor %}</tbody></table></div></div>
 </section>
