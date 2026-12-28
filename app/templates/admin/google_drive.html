@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% set nav = 'google_drive_admin' %}
+{% block title %}Google Drive controls{% endblock %}
+{% block subnav %}<div class="subnav admin-subnav"><div class="inner"><a href="/admin/users">Users</a><a href="/admin/google-drive" class="on" aria-current="page">Google Drive</a><a href="/gst8020/ai/controls">Intelligent Insights</a><a href="/admin/audit">Audit trail</a><a href="/admin/purge">Purge data</a></div></div>{% endblock %}
+{% block content %}
+<div class="page-head executive-head"><div><span class="context">Administration · Integrations</span><h1>Google Drive controls</h1><p class="sub">Configure the client-owned invoice folder and decide exactly which portal users may connect and search it.</p></div><span class="status-card {{ 'ready' if config.configured else 'attention' }}"><small>Integration status</small><strong>{{ 'Ready' if config.configured else 'Setup required' }}</strong></span></div>
+{% if flash %}<div class="callout ok prominent">{{ flash }}</div>{% endif %}
+<details class="card pad drive-setup-guide" {% if not config.configured %}open{% endif %}>
+  <summary>Setup guide: enable Google Drive invoice search</summary>
+  <ol>
+    <li>In a client-owned Google Cloud project, enable the Google Drive API and configure the OAuth consent screen. Choose the audience appropriate for your organisation; add test users if the app is in testing.</li>
+    <li>Create an <strong>OAuth client ID → Web application</strong>. Add this exact authorised redirect URI: <code>{{ config.redirect_uri or callback_url }}</code>. If the portal address or port changes, update Google and this setting to match.</li>
+    <li>Enter the client ID and secret below. For the invoice root-folder ID, copy the part after <code>/folders/</code> from the folder's Drive link. Save the configuration.</li>
+    <li>Under <a href="#user-access">User search entitlement</a>, enable each intended user and select Save. Give their Google accounts permission to view the invoice folder in Google Drive.</li>
+    <li>Each user opens <strong>Invoices → Connect Google Drive</strong>, signs in with their own account, then opens a calculation and selects <strong>Search Drive now</strong>.</li>
+  </ol>
+  <p>The app requests read-only Drive access. Google may require approval or verification for the requested scope; involve your Google Workspace administrator if access is blocked. Manual invoice links can be saved before search is configured.</p>
+  <p><a href="/static/Google_Drive_Setup_Guide.md" download>Download the setup guide</a> · <a href="https://developers.google.com/workspace/guides/configure-oauth-consent" target="_blank" rel="noopener noreferrer">Google OAuth guidance</a></p>
+</details>
+
+<div class="admin-control-grid">
+<section class="card pad integration-card">
+  <div class="section-heading compact"><div><span class="context">01 · Connection</span><h2>Client Google configuration</h2><p>Credentials are encrypted or supplied by Render. Secret values are never displayed or written to the audit log.</p></div></div>
+  <form method="post" action="/admin/google-drive/settings" class="control-form" autocomplete="off">
+    <input type="hidden" name="csrf_token_value" value="{{ csrf_token(request) }}">
+    <label>OAuth web client ID<input name="client_id" value="{{ config.client_id }}" placeholder="000000000000-…apps.googleusercontent.com" autocomplete="off"><small>Use a web application client owned by the client organisation.</small></label>
+    <label>OAuth client secret<input type="password" name="client_secret" placeholder="{{ 'Leave blank to keep the configured secret' if config.secret_status.configured else 'Enter the client secret' }}" autocomplete="new-password"><small>{{ config.secret_status.source }}{% if config.secret_status.fingerprint %} · {{ config.secret_status.fingerprint }}{% endif %}</small></label>
+    <label>Authorised callback URL<input name="redirect_uri" value="{{ config.redirect_uri }}" placeholder="{{ callback_url }}"><small>Add this exact URL to the Google OAuth client. Leave blank to use <code>{{ callback_url }}</code>.</small></label>
+    <label>Invoice root-folder ID<input name="root_folder_id" value="{{ config.root_folder_id }}" placeholder="1AbCdEfGhIjKlMn"><small>Paste only the value after <code>/folders/</code> in the Drive URL.</small></label>
+    <div class="control-submit"><div><strong>Read-only by design</strong><small>The portal requests Google Drive read-only scope and cannot edit, move or delete files.</small></div><button class="primary" type="submit">Save Drive configuration</button></div>
+  </form>
+</section>
+
+<aside class="card pad setup-brief">
+  <span class="context">Implementation brief</span><h2>Client onboarding sequence</h2>
+  <ol class="consulting-steps"><li><span>1</span><div><strong>Configure OAuth</strong><small>Create a client-owned Google Cloud web application.</small></div></li><li><span>2</span><div><strong>Map the root folder</strong><small>Share it with the intended client users or Workspace group.</small></div></li><li><span>3</span><div><strong>Enable portal users</strong><small>Grant search access below; each user then connects individually.</small></div></li><li><span>4</span><div><strong>Validate one run</strong><small>Search a calculated month and review duplicate matches.</small></div></li></ol>
+  <div class="integration-facts"><div><span>Folder</span><strong class="mono">{{ config.root_folder_id or 'Not configured' }}</strong></div><div><span>Secret</span><strong>{{ config.secret_status.source }}</strong></div><div><span>Callback</span><strong>{{ config.redirect_uri or callback_url }}</strong></div></div>
+</aside>
+</div>
+
+<section id="user-access" class="section-block"><div class="section-title"><div><span class="context">02 · Access</span><h2>User search entitlement</h2><p>Enabling a user allows them to connect their own Google account. Google still enforces the folder permissions assigned by the client.</p></div></div>
+  <div class="card access-list"><div class="access-list-head"><span>User</span><span>Portal role</span><span>Google connection</span><span>Drive search</span></div>{% for item in users %}<form method="post" action="/admin/google-drive/users/{{ item.id }}" class="access-row"><input type="hidden" name="csrf_token_value" value="{{ csrf_token(request) }}"><div class="person-cell"><span class="avatar">{{ item.name[:1]|upper }}</span><span><strong>{{ item.name }}</strong><small>{{ item.email }}</small></span></div><span class="role-label">{{ item.role|title }}</span><span class="connection-cell">{% if item.id in connected_ids %}<span class="pill p-ok">Connected</span>{% else %}<span class="pill p-mute">Not connected</span>{% endif %}</span><div class="access-action"><label class="switch-line"><span class="switch"><input type="checkbox" name="enabled" value="1" {% if item.drive_search_enabled %}checked{% endif %}><span class="sw"></span></span><span>{{ 'Enabled' if item.drive_search_enabled else 'Disabled' }}</span></label><button class="small" type="submit">Save</button></div></form>{% else %}<div class="empty">No users are available.</div>{% endfor %}</div>
+</section>
+{% endblock %}

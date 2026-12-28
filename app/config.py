@@ -16,6 +16,7 @@ except ImportError:                                   # dotenv is optional
     load_dotenv = None
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+IS_VERCEL = os.getenv("VERCEL", "").strip() == "1"
 DATA_DIR = Path(os.getenv("GST8020_DATA_DIR", str(
     Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "GST-80-20"
     if getattr(sys, "frozen", False) else BASE_DIR)))
@@ -23,11 +24,7 @@ DATA_DIR = Path(os.getenv("GST8020_DATA_DIR", str(
 if load_dotenv:
     load_dotenv(DATA_DIR / ".env")
 
-# True when running on Vercel. The file system there is read-only except /tmp, which is
-# temporary, so anything that must persist lives in the database and the secrets come from
-# environment variables.
-ON_VERCEL = bool(os.getenv("VERCEL"))
-VAR_DIR = Path(os.getenv("VAR_DIR", "/tmp/gst8020" if ON_VERCEL else DATA_DIR / "var"))
+VAR_DIR = Path(os.getenv("VAR_DIR", "/tmp/gst8020" if IS_VERCEL else DATA_DIR / "var"))
 
 
 def _bool(name: str, default: bool = False) -> bool:
@@ -47,9 +44,11 @@ def _secret_key() -> str:
     """
     env = os.getenv("SECRET_KEY", "").strip()
     if env and env not in ("CHANGE_ME_TO_A_LONG_RANDOM_STRING", "change-me"):
+        if IS_VERCEL and len(env) < 32:
+            raise RuntimeError("SECRET_KEY must contain at least 32 characters on Vercel.")
         return env
-    if ON_VERCEL:
-        raise RuntimeError("Set the SECRET_KEY environment variable in Vercel (a long random string).")
+    if IS_VERCEL:
+        raise RuntimeError("SECRET_KEY must be configured for Vercel; it must remain stable across deployments.")
     key_file = VAR_DIR / "secret.key"
     if key_file.exists():
         return key_file.read_text(encoding="utf-8").strip()
@@ -71,10 +70,12 @@ def _database_url() -> str:
     configuration change, not a code change.
     """
     url = os.getenv("DATABASE_URL", "").strip()
+    if IS_VERCEL and not url.startswith(("postgres://", "postgresql://", "postgresql+psycopg2://")):
+        raise RuntimeError("Vercel requires a persistent PostgreSQL DATABASE_URL.")
     if url and "CHANGE_ME" not in url:
-        return url
-    if ON_VERCEL:
-        raise RuntimeError("Set the DATABASE_URL environment variable in Vercel (Supabase Postgres).")
+        return "postgresql://" + url[len("postgres://"):] if url.startswith("postgres://") else url
+    if IS_VERCEL:
+        raise RuntimeError("Vercel requires a persistent PostgreSQL DATABASE_URL.")
     return f"sqlite:///{(VAR_DIR / 'finops.db').as_posix()}"
 
 
@@ -87,10 +88,11 @@ def _bootstrap_password() -> str:
     """
     env = os.getenv("BOOTSTRAP_ADMIN_PASSWORD", "").strip()
     if env and "CHANGE" not in env.upper():
+        if IS_VERCEL and len(env) < 12:
+            raise RuntimeError("BOOTSTRAP_ADMIN_PASSWORD must contain at least 12 characters on Vercel.")
         return env
-    if ON_VERCEL:
-        # Never fall back to the public default password on an internet-facing deployment.
-        raise RuntimeError("Set the BOOTSTRAP_ADMIN_PASSWORD environment variable in Vercel.")
+    if IS_VERCEL:
+        raise RuntimeError("BOOTSTRAP_ADMIN_PASSWORD must be configured for Vercel.")
     pw_file = VAR_DIR / "first-admin-password.txt"
     if pw_file.exists():
         return pw_file.read_text(encoding="utf-8").strip()
@@ -105,7 +107,9 @@ def _bootstrap_password() -> str:
 
 DATABASE_URL = _database_url()
 SECRET_KEY = _secret_key()
-SESSION_HTTPS_ONLY = _bool("SESSION_HTTPS_ONLY", False)
+SESSION_HTTPS_ONLY = _bool("SESSION_HTTPS_ONLY", IS_VERCEL)
+if IS_VERCEL and not SESSION_HTTPS_ONLY:
+    raise RuntimeError("Vercel requires SESSION_HTTPS_ONLY=1.")
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", VAR_DIR / "uploads"))
 # Optional existing client-controlled, mirrored Google Drive backup folder.
 # The live database remains on this PC's local disk.
@@ -121,3 +125,31 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 USING_SQLITE = DATABASE_URL.startswith("sqlite")
 GENERATED_PASSWORD_FILE = VAR_DIR / "first-admin-password.txt"
+
+# Legacy direct-Anthropic variables remain readable for older installations.
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "").strip()
+ANTHROPIC_API_URL = os.getenv("ANTHROPIC_API_URL", "https://api.anthropic.com/v1/messages").strip()
+ANTHROPIC_API_VERSION = os.getenv("ANTHROPIC_API_VERSION", "2023-06-01").strip()
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
+OPENROUTER_API_URL = os.getenv(
+    "OPENROUTER_API_URL", "https://openrouter.ai/api/v1/chat/completions").strip()
+
+# Optional Google Drive invoice linking. Each portal user authorises their own
+# Google account; the application never uses a shared personal Drive token.
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+GOOGLE_OAUTH_REDIRECT_URI = os.getenv("GOOGLE_OAUTH_REDIRECT_URI", "").strip()
+GOOGLE_DRIVE_ROOT_FOLDER_ID = os.getenv("GOOGLE_DRIVE_ROOT_FOLDER_ID", "").strip()
+try:
+    GOOGLE_DRIVE_MAX_FILES = min(
+        20000, max(100, int(os.getenv("GOOGLE_DRIVE_MAX_FILES", "5000"))))
+except ValueError:
+    GOOGLE_DRIVE_MAX_FILES = 5000
+
+# Bound each workbook before openpyxl expands it in memory. The same protection
+# applies to Render and to the offline Windows build.
+try:
+    MAX_UPLOAD_MB = min(256, max(1, int(os.getenv("MAX_UPLOAD_MB", "64"))))
+except ValueError:
+    MAX_UPLOAD_MB = 64
+MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024

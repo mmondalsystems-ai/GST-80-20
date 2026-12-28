@@ -3,7 +3,7 @@
 {% block subnav %}{% include "_gst_nav.html" %}{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><div class="eyebrow"><a href="/gst8020/runs/{{ run.id }}">{{ run.label }}</a></div>
+  <div><div class="context"><a href="/gst8020/runs/{{ run.id }}">{{ run.display_assessment_year }} → {{ run.company_name }} → {{ run.display_project }} → {{ run.label }}</a></div>
     <h1>80-20 table</h1>
     <p class="sub">{{ total }} row{{ '' if total == 1 else 's' }} match the filters below.</p></div>
   <div class="actions"><a class="btn" href="/gst8020/runs/{{ run.id }}/export.xlsx">Export workbook</a></div>
@@ -40,7 +40,7 @@
   <tr>
     <td class="mono">{{ r.voucher_type }} {{ r.voucher_no }}{% if r.rcm %}<br><span class="pill p-accent">RCM</span>{% endif %}</td>
     <td class="mono">{{ r.voucher_date | dmy }}</td>
-    <td class="mono">{{ r.bill_no }}</td>
+    <td class="mono">{{ r.bill_no }}{% if invoice_required(r) and bill_links.get(r.bill_no) %}<br><a class="pill p-accent" href="/gst8020/drive/runs/{{ run.id }}/invoices">{{ bill_links.get(r.bill_no) }} file{{ '' if bill_links.get(r.bill_no) == 1 else 's' }}</a>{% endif %}</td>
     <td>{{ r.project }}</td>
     <td>{{ r.account_head }}</td>
     <td>{{ r.account_name }}</td>
@@ -68,7 +68,7 @@
 {% if pages > 1 %}
 {% set qs = 'q=' ~ q|urlencode ~ '&status=' ~ status|urlencode ~ '&elig=' ~ elig|urlencode ~ '&project=' ~ project|urlencode ~ '&flagged=' ~ flagged %}
 <div class="pager">
-  <span>Page {{ page }} of {{ pages }} · showing {{ rows | length }} of {{ total }}</span>
+  <span>Page {{ page }} of {{ pages }}, showing {{ rows | length }} of {{ total }}</span>
   <span>
     {% if page > 1 %}<a class="btn small" href="?{{ qs }}&page={{ page - 1 }}">Previous</a>{% endif %}
     {% if page < pages %}<a class="btn small" href="?{{ qs }}&page={{ page + 1 }}">Next</a>{% endif %}

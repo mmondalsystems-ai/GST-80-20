@@ -4,8 +4,7 @@
 {% block content %}
 <div class="page-head"><div>
   <h1>Year to date</h1>
-  <p class="sub">This rolls up rows calculated by 80-20.py. Project shortfalls and
-    exposure are supplementary portal indicators, not outputs of that script.</p></div></div>
+  <p class="sub">Review the annual position. Project shortfalls and exposure are supplementary indicators.</p></div></div>
 
 {% if not fy %}<div class="card"><div class="empty">No calculations stored yet.</div></div>{% endif %}
 
@@ -14,8 +13,8 @@
 <section>
   <h2>{{ y.fy }}</h2>
   <div class="card hero">
-    <div>
-      <div class="eyebrow">Aggregate share · {{ y.runs | length }} month(s) recorded; project tests below</div>
+    <div class="year-summary">
+      <div class="context">Aggregate share, {{ y.runs | length }} month(s) recorded; project tests below</div>
       <div class="bignum">{{ s.pct | pct }}</div>
       {{ m.verdict(s, cfg) }}
       {{ m.gauge(s, cfg) }}
@@ -30,7 +29,14 @@
   </div>
 
   <div class="card" style="margin-top:14px">
-    <div style="padding:15px 16px 4px"><h3>Per project — each is tested separately</h3></div>
+    <div style="padding:15px 16px 4px"><h3>Company-wise 80:20 position</h3></div>
+    <div class="scroll"><table><thead><tr><th>Company</th><th class="n">Eligible</th><th class="n">Registered</th><th class="n">Unregistered</th><th class="n">Registered %</th></tr></thead><tbody>
+      {% for company, value in y.companies.items() %}<tr><td><strong>{{ company }}</strong></td><td class="n">{{ value.eligible | inr }}</td><td class="n">{{ value.registered | inr }}</td><td class="n">{{ value.unregistered | inr }}</td><td class="n">{{ value.pct | pct }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <div style="padding:15px 16px 4px"><h3>Per project (each is tested separately)</h3></div>
     <div class="scroll"><table>
       <thead><tr><th>Project</th><th class="n">Eligible</th><th class="n">Registered</th>
         <th class="n">Unregistered</th><th class="n">Registered %</th>
@@ -62,7 +68,7 @@
       <thead><tr><th>Month</th><th>Label</th><th class="n">Eligible</th><th class="n">Registered</th>
         <th class="n">Registered %</th><th>Status</th><th></th></tr></thead>
       <tbody>{% for mo in y.months %}
-        <tr><td>{{ mo.run.period_month }}</td><td>{{ mo.run.label }}</td>
+      <tr><td>{{ mo.run.period_month }}</td><td><strong>{{ mo.run.display_assessment_year }} → {{ mo.run.company_name }}</strong><br>{{ mo.run.display_project }} → {{ mo.run.label }}</td>
           <td class="n">{{ mo.s.eligible | inr }}</td><td class="n">{{ mo.s.registered | inr }}</td>
           <td class="n">{{ mo.s.pct | pct }}</td>
           <td>{% if mo.run.status == 'frozen' %}<span class="pill p-ok">Frozen</span>

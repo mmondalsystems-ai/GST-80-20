@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% set nav = 'purge' %}
+{% block title %}Purge application data{% endblock %}
+{% block subnav %}<div class="subnav admin-subnav"><div class="inner"><a href="/admin/users">Users</a><a href="/admin/google-drive">Google Drive</a><a href="/gst8020/ai/controls">Intelligent Insights</a><a href="/admin/audit">Audit trail</a><a href="/admin/purge" class="on" aria-current="page">Purge data</a></div></div>{% endblock %}
+{% block content %}
+<div class="page-head executive-head"><div><span class="context">Administration · Data lifecycle</span><h1>Purge application data</h1><p class="sub">Reset all calculations and operational history while retaining user accounts, system configuration, integration credentials and the permanent audit trail.</p></div><span class="status-card danger-status"><small>Control type</small><strong>Irreversible</strong></span></div>
+{% if flash %}<div class="callout {{ 'ok' if 'was purged' in flash else 'err' }} prominent">{{ flash }}</div>{% endif %}
+<div class="purge-layout">
+  <section class="card pad purge-card"><span class="context">Permanent reset</span><h2>Clear calculations and history</h2><p>This removes monthly runs, calculated rows, review decisions, invoice links, creditor imports and AI-generated history. It does not delete files from Google Drive.</p>
+    <div class="purge-counts">{% for name, value in counts.items() %}<div><span>{{ name.replace('_',' ')|title }}</span><strong>{{ value }}</strong></div>{% endfor %}</div>
+    <div class="callout err"><strong>This cannot be undone.</strong><span>A permanent audit record will retain the administrator, timestamp, record counts and a manifest of the deleted runs.</span></div>
+    <form method="post" action="/admin/purge" class="purge-form"><input type="hidden" name="csrf_token_value" value="{{ csrf_token(request) }}"><label>Confirmation phrase<input name="confirmation" required autocomplete="off" placeholder="Type PURGE ALL DATA"><small>Enter the phrase exactly as shown.</small></label><label>Your administrator password<input type="password" name="password" required autocomplete="current-password"><small>Password confirmation prevents an accidental reset from an unattended session.</small></label><button class="danger" type="submit">Purge all calculations and history</button></form>
+  </section>
+  <aside class="card pad preserve-card"><span class="context">Retained</span><h2>What remains available</h2><ul class="retained-list"><li>User accounts and roles</li><li>Calculation masters and thresholds</li><li>Google Drive and AI configuration</li><li>Per-user Google authorisations</li><li>Database backup configuration</li><li>Complete audit trail, including this purge</li></ul><a class="button secondary" href="/admin/audit">Review audit trail</a></aside>
+</div>
+{% endblock %}

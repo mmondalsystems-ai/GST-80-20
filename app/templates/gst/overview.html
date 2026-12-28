@@ -1,102 +1,89 @@
-{% extends "base.html" %}{% import "_macros.html" as m %}
-{% set nav = 'overview' %}
-{% block title %}GST 80:20{% endblock %}
+{% extends "base.html" %}{% import "_macros.html" as m %}{% set nav = 'overview' %}
+{% block title %}Dashboard{% endblock %}
 {% block subnav %}{% include "_gst_nav.html" %}{% endblock %}
 {% block content %}
-<div class="page-head">
-  <div><div class="eyebrow">Accounts — Indirect Tax</div>
-    <h1>GST 80:20 Input Credit</h1>
-    <p class="sub">Monthly classifications and the registered-share figure follow 80-20.py.
-      Project-level threshold indicators below are supplementary summaries of those rows.</p></div>
-  <div class="actions">
-    {% if user.can_edit %}<a class="btn primary" href="/gst8020/new">New calculation</a>{% endif %}
-  </div>
+<div class="page-head dashboard-head">
+  <div><div class="context">GST 80:20 workspace</div><h1>Compliance dashboard</h1>
+    <p class="sub">Review calculations, outstanding items and reports.</p></div>
+  {% if user.can_edit %}<a class="btn primary large" href="/gst8020/new">+ Calculate a month</a>{% endif %}
 </div>
 
+{% if flash %}<div class="callout prominent" role="status"><strong>Update</strong><span>{{ flash }}</span></div>{% endif %}
+
+{% if has_any_runs %}
+<form class="card scope-filter" method="get" action="/gst8020" aria-label="Dashboard filters">
+  <div class="dashboard-grid">
+    <label>Assessment Year <select name="assessment_year" onchange="this.form.company.value='';this.form.project.value='';this.form.calculation.value='';this.form.submit()"><option value="">All assessment years</option>{% for year in years %}<option value="{{ year }}" {% if year == selected_year %}selected{% endif %}>{{ year }}</option>{% endfor %}</select></label>
+    <label>Company <select name="company" onchange="this.form.project.value='';this.form.calculation.value='';this.form.submit()" {% if not selected_year %}disabled{% endif %}><option value="">All companies</option>{% for company in companies %}<option value="{{ company }}" {% if company == selected_company %}selected{% endif %}>{{ company }}</option>{% endfor %}</select></label>
+    <label>Project <select name="project" onchange="this.form.calculation.value='';this.form.submit()" {% if not selected_company %}disabled{% endif %}><option value="">All project scopes</option>{% for project in projects %}<option value="{{ project }}" {% if project == selected_project %}selected{% endif %}>{{ project }}</option>{% endfor %}</select></label>
+    <label>Calculation <select name="calculation" onchange="this.form.submit()" {% if not selected_project %}disabled{% endif %}><option value="0">All calculations</option>{% for run in calculations %}<option value="{{ run.id }}" {% if run.id == selected_calculation %}selected{% endif %}>{{ run.label }} · {{ run.period_month }}</option>{% endfor %}</select></label>
+  </div><button class="btn" type="submit">Apply filters</button> <a href="/gst8020">Clear filters</a>
+</form>
+{% endif %}
+
+{% if process.companies %}<section class="process-health"><div class="section-title"><div><div class="context">Selected scope</div><h2>80:20 process health</h2></div></div>
+  <div class="process-kpis"><div><span>Companies</span><strong>{{ process.companies|length }}</strong></div><div><span>Healthy</span><strong>{{ process.healthy }}</strong></div><div><span>Need attention</span><strong>{{ process.attention }}</strong></div><div><span>Open reviews</span><strong>{{ process.open_reviews }}</strong></div></div>
+  <div class="card scroll"><table><thead><tr><th>Assessment year → Company</th><th>Project → Calculation</th><th>Status</th><th class="n">Registered share</th><th class="n">Open reviews</th><th class="n">Invoice coverage</th><th>Next action</th></tr></thead><tbody>{% for item in process.companies %}<tr><td><strong>{{ item.latest.display_assessment_year }} → {{ item.company }}</strong><small class="cell-note">{{ item.runs }} stored run{{ '' if item.runs == 1 else 's' }}</small></td><td><a href="/gst8020/runs/{{ item.latest.id }}">{{ item.latest.display_project }} → {{ item.latest.label }}</a><small class="cell-note">{{ item.latest.period_month }}</small></td><td><span class="pill {% if item.health == 'Healthy' %}p-ok{% elif item.health == 'Attention' %}p-bad{% else %}p-accent{% endif %}">{{ item.health }}</span></td><td class="n">{{ item.stats.pct|pct }}</td><td class="n">{{ item.open_reviews }}</td><td class="n">{{ item.invoice_coverage|round|int }}% <small>({{ item.invoice_linked }}/{{ item.invoice_bills }})</small></td><td><a href="/gst8020/runs/{{ item.latest.id }}/review">Open review</a></td></tr>{% endfor %}</tbody></table></div>
+</section>{% endif %}
+
 {% if not runs %}
-<div class="card"><div class="empty">
-  <p>No calculations yet.</p>
-  {% if user.can_edit %}
-  <p class="note">Upload a month's Day Book, Search Voucher and Creditors exports to begin.</p>
-  <a class="btn primary" href="/gst8020/new" style="margin-top:10px">Start the first calculation</a>
-  {% else %}<p class="note">A preparer needs to run the first month.</p>{% endif %}
-</div></div>
+<section class="onboarding-card card">
+  <div class="onboarding-copy"><h2>Complete your first monthly calculation</h2>
+    <p>Upload the three Tally exports to start a calculation.</p>
+    {% if user.can_edit %}<a class="btn primary large" href="/gst8020/new">Start first calculation</a>
+    {% else %}<div class="callout">A preparer or administrator needs to run the first month.</div>{% endif %}</div>
+  <ol class="welcome-steps"><li><span>1</span><div><strong>Upload</strong><small>Day Book, Search Voucher and Creditors Details</small></div></li>
+    <li><span>2</span><div><strong>Review</strong><small>Check exceptions and supplier registration</small></div></li>
+    <li><span>3</span><div><strong>Freeze</strong><small>Lock the approved monthly snapshot</small></div></li>
+    <li><span>4</span><div><strong>Report</strong><small>Export monthly, period and year-to-date views</small></div></li></ol>
+</section>
 {% else %}
 
-{% for y in fy %}
-{% set s = y.total %}
-<section>
-  <h2>{{ y.fy }} — year to date</h2>
-  <div class="card hero">
-    <div>
-      <div class="eyebrow">Aggregate registered share · project tests below</div>
-      <div class="bignum">{{ s.pct | pct }}</div>
-      {{ m.verdict(s, cfg) }}
-      {{ m.gauge(s, cfg) }}
+{% set latest = runs[0] %}
+<section class="task-rail" aria-label="Monthly workflow status">
+  <div class="task-rail-head"><div><span class="context">Recommended workflow</span><h2>Move each month from source to final</h2></div>
+    <span class="period-chip">Latest: {{ latest.period_month }}</span></div>
+  <div class="task-grid">
+    <a class="task-card complete" href="/gst8020/runs/{{ latest.id }}"><span class="task-status">✓</span><div><span>Step 1, calculate</span><strong>Source processed</strong><small>Open {{ latest.label }}</small></div></a>
+    <a class="task-card {% if open_rect %}attention{% else %}complete{% endif %}" href="/gst8020/runs/{{ latest.id }}/review"><span class="task-status">{% if open_rect %}{{ open_rect }}{% else %}✓{% endif %}</span><div><span>Step 2, review</span><strong>{% if open_rect %}Resolve review items{% else %}Queue is clear{% endif %}</strong><small>Rows, decisions and invoices in one table</small></div></a>
+    <a class="task-card {% if latest.status == 'frozen' %}complete{% else %}current{% endif %}" href="/gst8020/runs/{{ latest.id }}"><span class="task-status">{% if latest.status == 'frozen' %}✓{% else %}3{% endif %}</span><div><span>Step 3, finalise</span><strong>{% if latest.status == 'frozen' %}Month frozen{% else %}Draft awaiting approval{% endif %}</strong><small>{% if latest.status == 'frozen' %}Snapshot is locked{% else %}Review and freeze when ready{% endif %}</small></div></a>
+    <a class="task-card" href="/gst8020/year"><span class="task-status">4</span><div><span>Step 4, report</span><strong>Analyse &amp; export</strong><small>Monthly, period and year to date</small></div></a>
+  </div>
+</section>
+
+{% for y in fy %}{% set s = y.total %}
+<section class="position-section">
+  <div class="section-title"><div><div class="context">{{ y.fy }} position</div><h2>Registered share of eligible spend</h2></div><a class="text-link" href="/gst8020/year">Open detailed report</a></div>
+  <div class="card hero elevated">
+    <div class="position-primary">
+      <div class="bignum">{{ s.pct | pct }}</div>{{ m.verdict(s, cfg) }}
+      <p class="position-context">Measured against the {{ cfg.threshold_pct }}% registered-spend threshold.</p>{{ m.gauge(s, cfg) }}
     </div>
     <div class="stats">
       <div class="stat big"><span>Eligible spend</span><b>{{ s.eligible | inr }}</b></div>
-      <div class="stat"><span>Registered</span><b>{{ s.registered | inr }}</b></div>
-      <div class="stat"><span>Projects below floor</span><b>{{ s.below_projects }}</b></div>
-      <div class="stat"><span>Unregistered</span><b>{{ s.unregistered | inr }}</b></div>
-      <div class="stat {% if s.gap %}bad{% endif %}"><span>Project-wise indicative exposure @ {{ cfg.shortfall_tax_rate }}%</span><b>{{ s.exposure | inr }}</b></div>
+      <div class="stat"><span>Registered spend</span><b>{{ s.registered | inr }}</b></div>
+      <div class="stat"><span>Unregistered spend</span><b>{{ s.unregistered | inr }}</b></div>
+      <div class="stat {% if s.below_projects %}bad{% endif %}"><span>Projects below threshold</span><b>{{ s.below_projects }}</b></div>
+      <div class="stat {% if s.gap %}bad{% endif %}"><span>Indicative exposure</span><b>{{ s.exposure | inr }}</b></div>
     </div>
   </div>
 
-  <div class="grid g2" style="margin-top:14px">
-    <div class="card">
-      <div style="padding:15px 16px 4px"><h3>By project — supplementary indicator from Python rows</h3></div>
-      <div class="scroll"><table>
-        <thead><tr><th>Project</th><th class="n">Eligible</th><th class="n">Registered %</th>
-          <th style="width:120px">Against floor</th><th class="n">Exposure</th></tr></thead>
-        <tbody>
-        {% for p, v in y.projects.items() %}
-          <tr><td>{{ p }}</td><td class="n">{{ v.eligible | lakh }}</td>
-            <td class="n">{{ v.pct | pct }}</td>
-            <td><div class="bar {% if v.pct >= cfg.threshold_pct %}ok{% else %}bad{% endif %}">
-              <i style="width:{{ [v.pct, 100] | min | round(2) }}%"></i></div></td>
-            <td class="n" {% if v.gap %}style="color:var(--bad)"{% endif %}>{{ v.exposure | lakh }}</td></tr>
-        {% endfor %}
-        </tbody></table></div>
-    </div>
+  <div class="card data-card" style="margin-top:14px"><div class="card-heading"><div><span class="context">Company position</span><h2>80:20 split by company</h2></div></div>
+    <div class="scroll"><table><thead><tr><th>Company</th><th class="n">Eligible</th><th class="n">Registered</th><th class="n">Unregistered</th><th class="n">Registered share</th></tr></thead><tbody>
+      {% for company, value in y.companies.items() %}<tr><td><strong>{{ company }}</strong></td><td class="n">{{ value.eligible | inr }}</td><td class="n">{{ value.registered | inr }}</td><td class="n">{{ value.unregistered | inr }}</td><td class="n"><span class="pill {% if value.pct >= cfg.threshold_pct %}p-ok{% else %}p-bad{% endif %}">{{ value.pct | pct }}</span></td></tr>{% endfor %}
+    </tbody></table></div></div>
 
-    <div class="card">
-      <div style="padding:15px 16px 4px"><h3>Month by month</h3></div>
-      <div class="scroll"><table>
-        <thead><tr><th>Month</th><th class="n">Eligible</th><th class="n">Registered %</th>
-          <th>Status</th><th></th></tr></thead>
-        <tbody>
-        {% for mo in y.months %}
-          <tr><td>{{ mo.run.period_month }}</td>
-            <td class="n">{{ mo.s.eligible | lakh }}</td>
-            <td class="n">{{ mo.s.pct | pct }}</td>
-            <td>{% if mo.run.status == 'frozen' %}<span class="pill p-ok">Frozen</span>
-                {% else %}<span class="pill p-mute">Draft</span>{% endif %}</td>
-            <td><a href="/gst8020/runs/{{ mo.run.id }}">Open</a></td></tr>
-        {% endfor %}
-        </tbody></table></div>
-    </div>
+  <div class="dashboard-grid">
+    <div class="card data-card"><div class="card-heading"><div><span class="context">Project health</span><h2>Where attention is needed</h2></div></div>
+      <div class="scroll"><table><thead><tr><th>Project</th><th class="n">Eligible</th><th class="n">Registered</th><th>Position</th></tr></thead><tbody>
+      {% for p, v in y.projects.items() %}<tr><td><strong>{{ p }}</strong></td><td class="n">{{ v.eligible | lakh }}</td><td class="n">{{ v.pct | pct }}</td>
+        <td><div class="metric-bar"><i class="{% if v.pct >= cfg.threshold_pct %}ok{% else %}bad{% endif %}" style="width:{{ [v.pct,100] | min | round(2) }}%"></i><span>{{ 'On track' if v.pct >= cfg.threshold_pct else 'Below threshold' }}</span></div></td></tr>{% endfor %}
+      </tbody></table></div></div>
+    <div class="card data-card"><div class="card-heading"><div><span class="context">Monthly records</span><h2>Calculation history</h2></div><a href="/gst8020/period">Compare period</a></div>
+      <div class="month-list">{% for mo in y.months %}<a href="/gst8020/runs/{{ mo.run.id }}"><div><strong>{{ mo.run.display_assessment_year }} → {{ mo.run.company_name }}</strong><small>{{ mo.run.display_project }} → {{ mo.run.label }} · {{ mo.run.period_month }}</small></div>
+        <div class="month-metric"><strong>{{ mo.s.pct | pct }}</strong><span class="pill {% if mo.run.status == 'frozen' %}p-ok{% else %}p-mute{% endif %}">{{ mo.run.status | title }}</span></div></a>{% endfor %}</div></div>
   </div>
-
-  {% if s.below_projects or s.pct < cfg.alert_buffer_pct %}
-  <div class="callout {% if s.below_projects %}err{% else %}warn{% endif %}" style="margin-top:14px">
-    <strong>{{ s.below_projects }} project{{ '' if s.below_projects == 1 else 's' }} below the floor.</strong>
-    The aggregate percentage does not offset a project's gap. Review the project table and
-    the open voucher issues before using this indicative position.
-  </div>
-  {% endif %}
 </section>
 {% endfor %}
-
-<section>
-  <div class="tiles">
-    <div class="tile"><div class="k">Open rectifications</div><div class="v">{{ open_rect }}</div>
-      <div class="n"><a href="/gst8020/rectifications">Work the queue</a></div></div>
-    <div class="tile"><div class="k">Creditors on file</div><div class="v">{{ creditor_count }}</div>
-      <div class="n"><a href="/gst8020/creditors">Review GSTINs</a></div></div>
-    <div class="tile"><div class="k">Calculations stored</div><div class="v">{{ runs | length }}</div>
-      <div class="n">Every run is kept and can be reopened</div></div>
-  </div>
-</section>
 {% endif %}
 {% endblock %}

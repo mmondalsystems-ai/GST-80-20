@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}User guide{% endblock %}
+{% block subnav %}{% if user %}<div class="subnav"><div class="inner"><a class="back-link help-back" href="/gst8020">Workspace</a><span class="guide-location">User guide</span></div></div>{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head guide-head"><div><span class="context">Help centre</span><h1>GST 80:20 user guide</h1><p class="sub">Plain-language guidance for calculations, reviews, reports, invoices, administration and troubleshooting.</p></div><button type="button" class="secondary" onclick="window.print()">Print guide</button></div>
+<div class="guide-layout"><aside class="guide-nav"><strong>On this page</strong><nav>{% for section in guide_sections %}<a href="#guide-{{ loop.index }}">{{ section.title }}</a>{% endfor %}</nav></aside><article class="guide-content">{% for section in guide_sections %}<section id="guide-{{ loop.index }}"><span class="guide-number">{{ '%02d'|format(loop.index) }}</span><div><h2>{{ section.title }}</h2>{% for paragraph in section.paragraphs %}<p>{{ paragraph }}</p>{% endfor %}{% if section.bullets %}<ul>{% for bullet in section.bullets %}<li>{{ bullet }}</li>{% endfor %}</ul>{% endif %}</div></section>{% endfor %}</article></div>
+{% endblock %}

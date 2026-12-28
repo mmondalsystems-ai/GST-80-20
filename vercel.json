@@ -1,8 +1,6 @@
 {
-  "regions": ["bom1"],
-  "functions": {
-    "index.py": {
-      "includeFiles": "app/**"
-    }
-  }
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "fastapi",
+  "regions": ["sin1"],
+  "installCommand": "pip install -r requirements-postgres.txt"
 }
